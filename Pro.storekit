@@ -1,0 +1,32 @@
+{
+  "identifier" : "EBB3A9CA",
+  "nonRenewingSubscriptions" : [],
+  "products" : [
+    {
+      "displayPrice" : "14.99",
+      "familyShareable" : false,
+      "internalID" : "BE9ED17D",
+      "localizations" : [
+        {
+          "description" : "Compare 12 weeks of pay and export a CSV.",
+          "displayName" : "Pay trends",
+          "locale" : "en_US"
+        }
+      ],
+      "productID" : "com.keremsekerci.preview.clockmark.pro",
+      "referenceName" : "ClockMark Pro",
+      "type" : "NonConsumable"
+    }
+  ],
+  "settings" : {
+    "_billingGracePeriodEnabled" : false,
+    "_renewalBillingIssuesEnabled" : false,
+    "_storefront" : "USA",
+    "_timeRate" : 0
+  },
+  "subscriptionGroups" : [],
+  "version" : {
+    "major" : 2,
+    "minor" : 0
+  }
+}

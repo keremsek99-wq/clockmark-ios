@@ -1,0 +1,159 @@
+import XCTest
+import UIKit
+@testable import ClockMark
+
+final class TimecardTests: XCTestCase {
+    let monday = Civil.calendar.date(from: DateComponents(year: 2026, month: 12, day: 21))!
+
+    func testWeekStarts() {
+        let sunday = Civil.day(monday, plus: 6)
+        XCTAssertEqual(Civil.start(sunday, sunday: false), monday)
+        XCTAssertEqual(Civil.start(sunday, sunday: true), sunday)
+        XCTAssertEqual(Civil.start(monday, sunday: true), Civil.day(monday, plus: -1))
+    }
+
+    func testWeekWithOvertime() {
+        var card = Timecard.example(at: monday)
+        let week = card.week(at: monday)
+        XCTAssertEqual(week.regular, 40 * 60)
+        XCTAssertEqual(week.overtime, 300)
+        XCTAssertEqual(week.paid, 2700)
+        XCTAssertEqual(week.cents, 133000)
+        card.rules.doubleTime = true
+        XCTAssertEqual(card.week(at: monday).cents, 140000)
+        card.rules.basis = .none
+        XCTAssertEqual(card.week(at: monday).cents, 126000)
+    }
+
+    func testDailyThresholdSplitsTheLaterShift() {
+        var card = Timecard()
+        card.rules.basis = .daily
+        let early = Shift(day: monday, start: 420, end: 780, pause: 0, rate: 1000)
+        let late = Shift(day: monday, start: 840, end: 1080, pause: 0, rate: 2400)
+        let nextDay = Shift(day: Civil.day(monday, plus: 1), start: 540, end: 660, pause: 0, rate: 1800)
+        card.shifts = [late, nextDay, early]
+        let week = card.week(at: monday)
+        XCTAssertEqual(week.rows.map(\.overtime), [0, 120, 0])
+        XCTAssertEqual(week.cents, 21600)
+    }
+
+    func testOvernightAndValidation() {
+        let sunday = Civil.day(monday, plus: 6)
+        let night = Shift(day: sunday, start: 1320, end: 360, pause: 45, rate: 2000)
+        XCTAssertEqual(night.paid, 435)
+        let next = Civil.day(sunday, plus: 1)
+        var morning = Shift(day: next, start: 359, end: 420, pause: 0, rate: 2000)
+        XCTAssertNotNil(morning.problem(in: [night]))
+        morning.start = 360
+        XCTAssertNil(morning.problem(in: [night]))
+        XCTAssertNil(morning.problem(in: [morning]))
+        morning.pause = 60
+        XCTAssertNotNil(morning.problem(in: []))
+        morning.end = morning.start
+        XCTAssertNotNil(morning.problem(in: []))
+        let card = Timecard(shifts: [night])
+        XCTAssertEqual(card.week(at: monday).paid, 435)
+        XCTAssertEqual(card.week(at: next).paid, 0)
+    }
+
+    func testRatesAndRounding() {
+        XCTAssertEqual(Civil.rate(" 12,5 "), 1250)
+        XCTAssertEqual(Civil.rate("12.05"), 1205)
+        XCTAssertNil(Civil.rate("-3"))
+        XCTAssertNil(Civil.rate("39.999"))
+        XCTAssertNil(Civil.rate("0"))
+        let shift = Shift(day: monday, start: 0, end: 1, pause: 0, rate: 33)
+        XCTAssertEqual(Timecard(shifts: [shift]).week(at: monday).cents, 1)
+    }
+
+    func testRunningClockPersistsBreaks() throws {
+        let started = monday.addingTimeInterval(23 * 3600)
+        var timer = Running(started: started, job: "Late", rate: 5000)
+        timer.toggle(at: started.addingTimeInterval(1800))
+        XCTAssertEqual(timer.elapsed(at: started.addingTimeInterval(2400)), 1800)
+        timer.toggle(at: started.addingTimeInterval(2700))
+        let card = Timecard(timer: timer)
+        let saved = try JSONEncoder().encode(card)
+        let copy = try JSONDecoder().decode(Timecard.self, from: saved)
+        XCTAssertEqual(copy.timer, timer)
+        let result = timer.draft(at: started.addingTimeInterval(7200), zone: Civil.calendar.timeZone)
+        XCTAssertEqual(result.shift.paid, 105)
+        XCTAssertTrue(result.shift.overnight)
+        XCTAssertTrue(result.accepts(result.shift, confirmed: false))
+    }
+
+    func testTwentyFiveHoursCannotBeSavedAsOneHour() {
+        let start = monday.addingTimeInterval(8 * 3600)
+        let timer = Running(started: start, job: "", rate: 3000)
+        let review = timer.draft(at: start.addingTimeInterval(25 * 3600), zone: Civil.calendar.timeZone)
+        XCTAssertEqual(review.shift.span, 60)
+        XCTAssertTrue(review.requiresCorrection)
+        XCTAssertFalse(review.accepts(review.shift, confirmed: true))
+        var corrected = review.shift
+        corrected.pause = 5
+        XCTAssertFalse(review.accepts(corrected, confirmed: true))
+        corrected.end = 16 * 60
+        XCTAssertFalse(review.accepts(corrected, confirmed: false))
+        XCTAssertTrue(review.accepts(corrected, confirmed: true))
+    }
+
+    func testFallBackRequiresManualDurationAndConfirmation() throws {
+        let zone = try XCTUnwrap(TimeZone(identifier: "America/New_York"))
+        let start = try XCTUnwrap(ISO8601DateFormatter().date(from: "2026-11-01T05:45:00Z"))
+        let timer = Running(started: start, job: "", rate: 3000)
+        let review = timer.draft(at: start.addingTimeInterval(1800), zone: zone)
+        XCTAssertEqual(review.shift.span, 1410)
+        XCTAssertEqual(review.elapsed, 1800)
+        XCTAssertTrue(review.requiresCorrection)
+        XCTAssertFalse(review.accepts(review.shift, confirmed: true))
+        var corrected = review.shift
+        corrected.end = corrected.start + 30
+        XCTAssertFalse(review.accepts(corrected, confirmed: false))
+        XCTAssertTrue(review.accepts(corrected, confirmed: true))
+    }
+
+    func testSpringForwardAndMinuteBoundary() throws {
+        let zone = try XCTUnwrap(TimeZone(identifier: "America/New_York"))
+        let start = try XCTUnwrap(ISO8601DateFormatter().date(from: "2026-03-08T06:45:00Z"))
+        let timer = Running(started: start, job: "", rate: 3000)
+        let review = timer.draft(at: start.addingTimeInterval(1800), zone: zone)
+        XCTAssertEqual(review.shift.span, 90)
+        XCTAssertFalse(review.accepts(review.shift, confirmed: true))
+        XCTAssertFalse(TimerReview(shift: review.shift, elapsed: 90 * 60 + 59).requiresCorrection)
+        XCTAssertTrue(TimerReview(shift: review.shift, elapsed: 90 * 60 + 60).requiresCorrection)
+    }
+
+    @MainActor func testExportCleanupIsScopedAndRepeatable() throws {
+        let week = Timecard.example(at: monday).week(at: monday)
+        let signed = try PreparedTimesheet(week: week, strokes: [[.zero, CGPoint(x: 0.5, y: 0.5)]])
+        defer { signed.remove() }
+        let other = try PreparedTimesheet(week: week, strokes: [])
+        defer { other.remove() }
+        XCTAssertEqual(signed.files.count, 2)
+        XCTAssertTrue(signed.files.allSatisfy { FileManager.default.fileExists(atPath: $0.path) })
+        signed.remove()
+        signed.remove()
+        XCTAssertFalse(signed.files.contains { FileManager.default.fileExists(atPath: $0.path) })
+        XCTAssertTrue(other.files.allSatisfy { FileManager.default.fileExists(atPath: $0.path) })
+    }
+
+    func testCSVEscapingAndDateRollover() {
+        let shift = Shift(day: monday, start: 1320, end: 360, pause: 0,
+                          rate: 1250, job: "=X,\"a\"")
+        let csv = TimesheetExport.csv(Timecard(shifts: [shift]).week(at: monday))
+        XCTAssertTrue(csv.contains("\"'=X,\"\"a\"\"\""))
+        XCTAssertTrue(csv.contains("2026-12-21,22:00,2026-12-22,06:00"))
+        XCTAssertTrue(csv.contains("TOTAL,,,,,,0,480,480,0,,100.00"))
+    }
+
+    @MainActor func testMultiPagePDF() throws {
+        var card = Timecard()
+        for i in 0..<14 {
+            card.shifts.append(Shift(day: monday, start: i * 60, end: i * 60 + 45, pause: 0, rate: 3000))
+        }
+        let data = TimesheetExport.pdf(card.week(at: monday), strokes: [[.zero, CGPoint(x: 0.5, y: 0.8)]])
+        let provider = try XCTUnwrap(CGDataProvider(data: data as CFData))
+        let document = try XCTUnwrap(CGPDFDocument(provider))
+        XCTAssertEqual(document.numberOfPages, 2)
+    }
+}

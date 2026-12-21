@@ -200,6 +200,11 @@ struct TimerReview {
     }
 }
 
+struct ShiftShortcuts {
+    var profile: Job?
+    var draft: Shift?
+}
+
 struct Timecard: Codable {
     var rules = Rules()
     var shifts: [Shift] = []
@@ -222,8 +227,41 @@ struct Timecard: Codable {
         return Shift(day: Civil.day(day), start: minute, end: minute, pause: 0, rate: rate)
     }
 
+    /// Shifts can be added out of order, edited or scheduled ahead. A past shift
+    /// supplies hours for review only. Timer shortcuts require an existing job.
+    func shortcuts(at now: Date, zone: TimeZone = .current) -> ShiftShortcuts {
+        var result = ShiftShortcuts()
+        guard !isSample, timer == nil, !shifts.isEmpty else { return result }
+        var local = Calendar(identifier: .gregorian)
+        local.timeZone = zone
+        let parts = local.dateComponents([.year, .month, .day, .hour, .minute], from: now)
+        guard let wall = Civil.calendar.date(from: parts),
+              let previous = shifts.lazy.filter({ $0.endDate <= wall })
+                .max(by: { $0.endDate < $1.endDate }) else { return result }
+        let key = Job.key(previous.job)
+        if !key.isEmpty {
+            result.profile = jobs.first { Job.key($0.name) == key }
+        }
+        // A night shift that finished today belongs to yesterday's starting date.
+        let startDay = Civil.day(wall, plus: previous.overnight ? -1 : 0)
+        guard previous.day < startDay else { return result }
+        let rate = result.profile?.rate ?? (key.isEmpty ? rules.rate : previous.rate)
+        let draft = Shift(day: startDay, start: previous.start, end: previous.end,
+                          pause: previous.pause, rate: rate, job: result.profile?.name ?? previous.job)
+        guard draft.endDate <= wall, draft.problem(in: shifts) == nil else { return result }
+        result.draft = draft
+        return result
+    }
+
+    func entryDay(inWeekOf anchor: Date, today: Date) -> Date {
+        if !isSample, Civil.start(anchor, sunday: rules.sunday) == Civil.start(today, sunday: rules.sunday) {
+            return Civil.day(today)
+        }
+        return Civil.day(anchor)
+    }
+
     func clockingIn(rate: Int, job: String = "", now: Date = Date(), zone: TimeZone = .current) -> Timecard? {
-        guard timer == nil, (1...999_999).contains(rate) else { return nil }
+        guard !isSample, timer == nil, (1...999_999).contains(rate) else { return nil }
         let active = Running(started: now, job: job, rate: rate)
         let instant = active.draft(at: now, zone: zone).shift.startDate
         guard !shifts.contains(where: { $0.startDate <= instant && instant < $0.endDate }) else { return nil }

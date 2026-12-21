@@ -108,6 +108,77 @@ final class TimecardTests: XCTestCase {
         XCTAssertNotNil(card.clockingIn(rate: 2000, now: night.endDate, zone: zone))
     }
 
+    func testShortcutsPreferLatestCompletedJobAndUseCurrentProfileRate() throws {
+        let current = Job(name: "Main shop", rate: 2400)
+        let last = Shift(day: monday, start: 480, end: 990, pause: 30, rate: 2000, job: "MAIN  shop")
+        let older = Shift(day: Civil.day(monday, plus: -1), rate: 1800)
+        let scheduled = Shift(day: Civil.day(monday, plus: 2), rate: 3000)
+        let card = Timecard(shifts: [last, scheduled, older], jobs: [current])
+        let now = Civil.day(monday, plus: 1).addingTimeInterval(17 * 3600)
+        let options = card.shortcuts(at: now, zone: Civil.calendar.timeZone)
+        XCTAssertEqual(options.profile, current)
+        let draft = try XCTUnwrap(options.draft)
+        XCTAssertNotEqual(last.id, draft.id)
+        XCTAssertEqual(draft.day, Civil.day(now))
+        XCTAssertEqual(draft.job, current.name)
+        XCTAssertEqual(draft.rate, current.rate)
+        XCTAssertEqual(draft.pause, 30)
+        XCTAssertEqual(card.estimate(draft)?.cents, 19_200)
+        XCTAssertEqual(card.shifts, [last, scheduled, older])
+        XCTAssertNil(card.timer)
+    }
+
+    func testCopyWaitsForLocalFinishAndCannotDuplicateSavedHours() throws {
+        let shift = Shift(day: monday, start: 480, end: 990, pause: 30, rate: 1800)
+        var card = Timecard(shifts: [shift])
+        card.rules.rate = 2200
+        let zone = try XCTUnwrap(TimeZone(secondsFromGMT: 3 * 3600))
+        let finish = Civil.day(monday, plus: 1).addingTimeInterval(13 * 3600 + 1800)
+        XCTAssertNil(card.shortcuts(at: finish.addingTimeInterval(-1), zone: zone).draft)
+        let draft = try XCTUnwrap(card.shortcuts(at: finish, zone: zone).draft)
+        XCTAssertEqual(draft.rate, 2200)
+        card.shifts.append(draft)
+        XCTAssertNil(card.shortcuts(at: finish, zone: zone).draft)
+    }
+
+    func testOvernightCopyUsesStartDayAndRejectsConflictingHours() throws {
+        let zone = Civil.calendar.timeZone
+        let shift = Shift(day: Civil.day(monday, plus: -2), start: 1320, end: 360, pause: 45, rate: 1800, job: "Old site")
+        var card = Timecard(shifts: [shift])
+        let now = monday.addingTimeInterval(7 * 3600)
+        let options = card.shortcuts(at: now, zone: zone)
+        XCTAssertNil(options.profile)
+        let draft = try XCTUnwrap(options.draft)
+        XCTAssertEqual(draft.day, Civil.day(monday, plus: -1))
+        XCTAssertEqual(draft.endDate, monday.addingTimeInterval(6 * 3600))
+        XCTAssertEqual(draft.rate, shift.rate)
+        XCTAssertEqual(draft.job, shift.job)
+        card.shifts.append(Shift(day: monday, start: 340, end: 540, pause: 0, rate: 2400))
+        XCTAssertNil(card.shortcuts(at: now, zone: zone).draft)
+    }
+
+    func testShortcutsUnavailableInSampleAndDuringTimer() throws {
+        let now = Civil.day(monday, plus: 7).addingTimeInterval(20 * 3600)
+        let zone = Civil.calendar.timeZone
+        let sample = Timecard.example(at: monday)
+        XCTAssertNil(sample.shortcuts(at: now, zone: zone).draft)
+        XCTAssertNil(sample.shortcuts(at: now, zone: zone).profile)
+        XCTAssertNil(sample.clockingIn(rate: 2000, now: now, zone: zone))
+        let real = Timecard(shifts: [Shift(day: monday, rate: 2000, job: "A")], jobs: [Job(name: "A", rate: 2000)])
+        let active = try XCTUnwrap(real.clockingIn(rate: 2000, now: now, zone: zone))
+        XCTAssertNil(active.shortcuts(at: now, zone: zone).draft)
+        XCTAssertNil(active.shortcuts(at: now, zone: zone).profile)
+    }
+
+    func testAddShiftUsesTodayOnlyWithinCurrentPersonalWeek() {
+        let tuesday = Civil.day(monday, plus: 1)
+        let previous = Civil.day(monday, plus: -7)
+        let card = Timecard()
+        XCTAssertEqual(card.entryDay(inWeekOf: monday, today: tuesday), tuesday)
+        XCTAssertEqual(card.entryDay(inWeekOf: previous, today: tuesday), previous)
+        XCTAssertEqual(Timecard.example(at: monday).entryDay(inWeekOf: monday, today: tuesday), monday)
+    }
+
     func testOnlyNewPaidWorkQualifiesAsACompletedTask() {
         let blank = Timecard()
         var saved = Timecard(shifts: [Shift(day: monday, rate: 1800)])

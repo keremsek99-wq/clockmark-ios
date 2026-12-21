@@ -54,6 +54,13 @@ struct TimeDesk: View {
     private var week: Week { book.week(at: anchor) }
     private var firstRun: Bool { sample == nil && card.needsFirstShift }
 
+    #if DEBUG && targetEnvironment(simulator)
+    private var previewReturn: Bool { ProcessInfo.processInfo.arguments.contains("--preview-return") }
+    private var previewDay: Date {
+        Civil.calendar.date(from: DateComponents(year: 2026, month: 12, day: 17))!
+    }
+    #endif
+
     var body: some View {
         NavigationStack {
             Group {
@@ -220,7 +227,8 @@ struct TimeDesk: View {
             Text("Shift log").font(.title3.bold())
             Spacer()
             Button {
-                panel = .shift(book.manualEntry(on: anchor, rate: book.rules.rate), review: nil)
+                let day = book.entryDay(inWeekOf: anchor, today: Civil.today)
+                panel = .shift(book.manualEntry(on: day, rate: book.rules.rate), review: nil)
             } label: {
                 Label("Add shift", systemImage: "plus").font(.subheadline.bold())
                     .padding(.horizontal, 12).frame(minHeight: 44)
@@ -348,18 +356,81 @@ struct TimeDesk: View {
             }.padding(.horizontal, 18).padding(.top, 8).padding(.bottom, 18)
                 .foregroundStyle(.white).background(Color.deck, in: RoundedRectangle(cornerRadius: 22))
         } else {
-            Button {
-                if card.jobs.isEmpty { begin(rate: card.rules.rate) }
-                else { panel = .clock }
-            } label: {
-                Label(card.jobs.isEmpty ? "Clock in now · \(Civil.money(card.rules.rate))/h" : "Choose a job to clock in",
-                      systemImage: "play.fill").font(.headline)
-                    .padding(.horizontal, 10)
-                    .frame(maxWidth: .infinity, minHeight: 52)
-                    .background(Color.grass, in: RoundedRectangle(cornerRadius: 17))
-                    .foregroundStyle(Color.deck)
+            TimelineView(.everyMinute) { context in
+                idleActions(shortcuts(at: context.date))
             }
         }
+    }
+
+    private func shortcuts(at now: Date) -> ShiftShortcuts {
+        #if DEBUG && targetEnvironment(simulator)
+        if previewReturn {
+            return card.shortcuts(at: previewDay.addingTimeInterval(18 * 3600), zone: Civil.calendar.timeZone)
+        }
+        #endif
+        return card.shortcuts(at: now)
+    }
+
+    private func idleActions(_ options: ShiftShortcuts) -> some View {
+        VStack(spacing: 0) {
+            if let job = options.profile {
+                HStack(spacing: 10) {
+                    Button { begin(rate: job.rate, job: job.name) } label: {
+                        HStack(spacing: 10) {
+                            Image(systemName: "play.fill").accessibilityHidden(true)
+                            VStack(alignment: .leading, spacing: 3) {
+                                Text("Clock in · \(Civil.money(job.rate))/h").font(.headline)
+                                Text(job.name).font(.subheadline).lineLimit(2)
+                            }
+                        }.multilineTextAlignment(.leading)
+                            .padding(12).frame(maxWidth: .infinity, minHeight: 56, alignment: .leading)
+                            .background(Color.grass, in: RoundedRectangle(cornerRadius: 15))
+                            .foregroundStyle(Color.deck)
+                    }
+                    Button { panel = .clock } label: {
+                        VStack(spacing: 4) {
+                            Image(systemName: "arrow.left.arrow.right").accessibilityHidden(true)
+                            Text("Jobs").font(.caption.bold())
+                        }.frame(minWidth: 56, minHeight: 56)
+                    }.foregroundStyle(Color.evergreen).accessibilityLabel("Choose a different job")
+                }.padding(8)
+            } else {
+                Button {
+                    if card.jobs.isEmpty { begin(rate: card.rules.rate) }
+                    else { panel = .clock }
+                } label: {
+                    Label(card.jobs.isEmpty ? "Clock in now · \(Civil.money(card.rules.rate))/h" : "Choose a job to clock in",
+                          systemImage: "play.fill").font(.headline)
+                        .padding(.horizontal, 10)
+                        .frame(maxWidth: .infinity, minHeight: 52)
+                        .background(Color.grass, in: RoundedRectangle(cornerRadius: 17))
+                        .foregroundStyle(Color.deck)
+                }
+            }
+            if let draft = options.draft {
+                Button {
+                    ReviewMilestone.cancel.send(())
+                    panel = .shift(draft, review: nil)
+                } label: {
+                    HStack(spacing: 12) {
+                        Image(systemName: "clock.arrow.circlepath")
+                            .font(.title3).foregroundStyle(Color.evergreen).accessibilityHidden(true)
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text("Copy hours to \(Civil.label(draft.day))")
+                                .font(.subheadline.bold())
+                            Text("\(draft.timeLabel) · \(draft.pause) min break")
+                                .font(.footnote.monospacedDigit()).foregroundStyle(.secondary)
+                            Text((draft.job.isEmpty ? "" : "\(draft.job) · ") + Civil.money(draft.rate) + "/h")
+                                .font(.caption).foregroundStyle(Color.evergreen)
+                        }
+                        Spacer(minLength: 0)
+                        Image(systemName: "chevron.right").font(.caption.bold()).foregroundStyle(.secondary)
+                    }.multilineTextAlignment(.leading).padding(14).contentShape(Rectangle())
+                }
+                .accessibilityHint("Opens an editable shift. No hours are added until you save.")
+            }
+        }.buttonStyle(.plain).foregroundStyle(Color.deck)
+            .background(.white, in: RoundedRectangle(cornerRadius: 20))
     }
 
     private func reviewTimer(_ timer: Running) {
@@ -388,6 +459,20 @@ struct TimeDesk: View {
     }
 
     private func load() {
+        #if DEBUG && targetEnvironment(simulator)
+        if previewReturn {
+            let warehouse = Job(name: "Warehouse A", rate: 2800)
+            let shop = Job(name: "Shop floor", rate: 2400)
+            anchor = previewDay
+            card = Timecard(shifts: [
+                Shift(day: Civil.day(anchor, plus: -3), start: 480, end: 990, pause: 30, rate: shop.rate, job: shop.name),
+                Shift(day: Civil.day(anchor, plus: -2), start: 510, end: 960, pause: 30, rate: warehouse.rate, job: warehouse.name),
+                Shift(day: Civil.day(anchor, plus: -1), start: 480, end: 990, pause: 30, rate: warehouse.rate, job: warehouse.name)
+            ], jobs: [warehouse, shop])
+            loaded = true
+            return
+        }
+        #endif
         do {
             card = try LocalCard.read()
             if FileManager.default.fileExists(atPath: try LocalCard.file().path) {
@@ -399,6 +484,9 @@ struct TimeDesk: View {
     }
     private func commit(_ next: Timecard) -> Bool {
         if sample != nil { sample = next; return true }
+        #if DEBUG && targetEnvironment(simulator)
+        if previewReturn { card = next; return true }
+        #endif
         do {
             try LocalCard.save(next)
             let addedWork = next.addsWork(to: card)
@@ -414,7 +502,10 @@ struct TimeDesk: View {
             overlap = true
             return
         }
-        if commit(next) { anchor = Civil.today } else { savingError = true }
+        if commit(next) {
+            ReviewMilestone.cancel.send(())
+            anchor = Civil.today
+        } else { savingError = true }
     }
 }
 

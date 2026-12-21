@@ -2,7 +2,7 @@
 
 [![iOS tests](https://github.com/keremsek99-wq/clockmark-ios/actions/workflows/ios-check.yml/badge.svg)](https://github.com/keremsek99-wq/clockmark-ios/actions/workflows/ios-check.yml)
 
-SwiftUI · iPhone · iOS 17+ · 0.5.0 (5)
+SwiftUI · iPhone · iOS 17+ · 0.6.0 (6)
 
 ClockMark turns shift records into weekly gross pay estimates. Track breaks, overnight shifts and different job rates with the timer or enter shifts manually.
 
@@ -12,7 +12,13 @@ ClockMark turns shift records into weekly gross pay estimates. Track breaks, ove
 2. Tap **Clock in now** to start the timer. Use **Break** and **Resume** for unpaid time, then **Stop & review**.
 3. Check your times and break minutes, then tap **Save**. For a shift you already worked, choose **Log a finished shift** instead and enter both times.
 
-On return, check the active timer or choose **Add shift** in the weekly log. **Sign and share this week** opens the report for your saved hours. Tracking, overtime settings, payslip comparisons and weekly PDF and CSV reports are free. Estimates use your rules and exclude payroll deductions. Records stay on the device.
+## Log your next shift
+
+If the last completed shift matches a saved job, the clock-in button shows its current rate and name. Tap **Jobs** to switch, or start that job in one tap. A running timer takes priority.
+
+Already finished the same hours today? Tap **Copy hours to** and check the date, break, job and pay before tapping **Save**. The shortcut appears only after the previous shift's finish time, and only if the hours are free. An overnight shift ending today starts yesterday. A job without a saved profile keeps its previous rate in the draft. **Add shift** opens a blank entry for today in the current week. Tap a day in the chart to choose another date.
+
+**Sign and share this week** opens the report for your saved hours. Tracking, overtime settings, payslip comparisons and weekly PDF and CSV reports are free. Estimates use your rules and exclude payroll deductions. Records stay on the device.
 
 **Sample week.** Before logging your own shifts, choose **Explore a sample week → Compare your payslip → Enter gross**. Leave **All jobs** selected, enter `1260` and tap **Save**. The entered amount is USD 70 below the estimated gross of USD 1,330. Sample changes clear on exit. Signing and exporting require your own hours.
 
@@ -22,11 +28,14 @@ Tap the info icon to open **Privacy & purchases → Preview Pay trends**. Switch
 
 A one-time Pro purchase unlocks comparisons across 4, 8 or 12 weeks, job filters and a summary CSV. The weekly log also shows the **Pay trends** preview once two weeks have entries in the last 12 weeks.
 
+A pending approval stays visible when you close and reopen the offer during the session. If a request was declined, the recheck only looks for existing access. It does not initiate another purchase.
+
 ## Run locally
 
 1. Open [ClockMark.xcodeproj](ClockMark.xcodeproj) in Xcode on macOS. Select the **ClockMark** scheme and an iPhone simulator running iOS 17 or later.
 2. Press **⌘R** to run or **⌘U** to run the [XCTest suite](Tests).
 3. To simulate the one-time purchase, open **Edit Scheme → Run → Options → StoreKit Configuration** and select [Pro.storekit](Pro.storekit). Use **Restore purchases** to check access after relaunch.
+4. Launch a Debug build on the iPhone simulator with `--preview-return` to see the return screen with three example shifts held in memory. Tap **Copy hours to Dec 17** and verify the eight paid hours at $28/h. Cancel to leave the week unchanged, or save to see the weekly total update. Remove the argument to resume normal storage.
 
 Open the downloaded [Turkish browser demo](preview/ClockMark.html) with JavaScript enabled. It stores data separately from the iOS app.
 
@@ -34,13 +43,13 @@ Open the downloaded [Turkish browser demo](preview/ClockMark.html) with JavaScri
 
 Each save that adds one or more new paid shifts counts once. Edits and sample shifts do not count.
 
-The [review logic](Sources/ProAccess.swift) requires four completions at least 30 seconds apart and 24 hours since the first. It waits for a quiet moment with no keyboard, modal or purchase in progress. Requests are limited to one per version, at least 120 days apart, and three per rolling year. StoreKit decides whether to show a prompt. TestFlight suppresses it.
+The [review logic](Sources/ProAccess.swift) requires four completions at least 30 seconds apart and 24 hours since the first. It pauses for 15 minutes in the current session after viewing an offer or interacting with checkout and waits for a quiet moment with no keyboard, modal or purchase in progress. Requests are limited to one per version, at least 120 days apart, and three per rolling year. StoreKit decides whether to show a prompt. TestFlight suppresses it.
 
 ## Checks
 
 Run `python3 tools/check.py` to validate the project and StoreKit settings. Test the browser demo with `node --test tools/*.test.cjs` on Node.js 22+.
 
-On pushes and pull requests to `main`, the [iOS workflow](.github/workflows/ios-check.yml) runs both checks, verifies an unsigned iPhone Release archive and runs XCTest on a simulator. The `ClockMark-launch` artifact keeps two screenshots for 14 days. `ClockMark.png` shows first launch and `ClockMark-pro.png` shows the Pro example. To open that screen directly, pass `--preview-pro` to a Debug build in Simulator.
+On pushes and pull requests to `main`, the [iOS workflow](.github/workflows/ios-check.yml) runs both checks, verifies an unsigned iPhone Release archive and runs XCTest on a simulator. The `ClockMark-launch` artifact keeps three screenshots for 14 days. `ClockMark.png` shows first launch, `ClockMark-return.png` shows a return visit and `ClockMark-pro.png` shows the Pro example. To open that screen directly, pass `--preview-pro` to a Debug build in Simulator.
 
 ## Release checks and internal testing
 

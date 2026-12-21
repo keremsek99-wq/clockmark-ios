@@ -8,6 +8,7 @@ enum ProCatalog {
     static let headline = "See where pay changed."
     static let lead = "Compare hours and estimated gross pay before checking a payslip."
     static let points = ["Switch between 4, 8 and 12 weeks.","Check overtime and payslips by job.","Export weekly totals as a CSV."]
+    static let nextStep = "Save a shift, then open Pay trends below the weekly log."
     static let free = "Shift tracking, overtime rules, payslip checks and weekly reports."
     static let data = "Shifts, pay settings and saved payslips are stored locally. Reports may contain pay details. A signature is used only for the requested PDF. Review each export before sharing."
     static let spanishPoints = ["Compare 4, 8 or 12 weeks.", "Check overtime and matching payslips by job.", "Export a weekly CSV summary without employee names."]

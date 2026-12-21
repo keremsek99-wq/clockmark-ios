@@ -2,7 +2,7 @@ import SwiftUI
 
 enum ProCatalog {
     static let app = "ClockMark"
-    static let id = "com.keremsekerci.preview.clockmark.pro"
+    static let id = "com.keremsekerci.clockmark.pro"
     static let symbol = "chart.bar.fill"
     static let title = "Pay trends"
     static let lead = "See how hours and estimated gross pay change across weeks."

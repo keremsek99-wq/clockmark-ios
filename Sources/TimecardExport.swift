@@ -62,6 +62,7 @@ enum TimesheetExport {
 
     static func csv(_ report: TimesheetReport) -> String {
         let week = report.week
+        guard !week.isSample else { return "" }
         var lines = ["Worker,Job,Start date,Clock in,End date,Clock out,Unpaid min,Paid min,Regular min,OT min,Rate USD,Est gross USD,Selection,Overtime rule,Week starting,Pay check,Gross entered USD,Entered minus estimate USD"]
         for row in week.rows {
             let s = row.shift
@@ -89,6 +90,7 @@ enum TimesheetExport {
 
     @MainActor static func pdf(_ report: TimesheetReport, strokes: [[CGPoint]]) -> Data {
         let week = report.week
+        guard !week.isSample else { return Data() }
         let paper = CGRect(x: 0, y: 0, width: 612, height: 792)
         let ink = UIColor(red: 0.06, green: 0.17, blue: 0.21, alpha: 1)
         let muted = UIColor(white: 0.34, alpha: 1)
@@ -185,6 +187,7 @@ final class PreparedTimesheet: Identifiable {
     }
 
     @MainActor init(report: TimesheetReport, strokes: [[CGPoint]]) throws {
+        guard !report.week.isSample else { throw CocoaError(.fileWriteNoPermission) }
         let temp = FileManager.default.temporaryDirectory
         let directory = temp.appendingPathComponent("ClockMark-" + UUID().uuidString, isDirectory: true)
         let base = directory.appendingPathComponent("ClockMark-" + Civil.label(report.week.first, "yyyy-MM-dd"))

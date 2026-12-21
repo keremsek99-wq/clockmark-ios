@@ -41,6 +41,7 @@ struct TimeDesk: View {
     @State private var card = Timecard()
     @State private var firstPrice = ""
     @State private var sample: Timecard?
+    @State private var returningToMyHours = false
     @State private var anchor = Civil.today
     @State private var panel: Panel?
     @State private var loaded = false
@@ -73,7 +74,9 @@ struct TimeDesk: View {
             .background(Color.mist.ignoresSafeArea())
             .toolbar(.hidden, for: .navigationBar)
             .task { if !loaded { load() } }
-            .sheet(item: $panel) { active in
+            .sheet(item: $panel, onDismiss: {
+                if returningToMyHours { exitSample() }
+            }) { active in
                 switch active {
                 case .shift(let shift, let review):
                     ShiftEditor(card: book, shift: shift, review: review) { candidate in
@@ -88,10 +91,10 @@ struct TimeDesk: View {
                 case .rules:
                     Preferences(card: book, anchor: anchor, initialRate: firstRun ? firstPrice : nil, save: commit)
                 case .report:
-                    ReportSheet(card: book, week: week, save: commit)
+                    ReportSheet(card: book, week: week, exitSample: leaveSampleSheet, save: commit)
                 case .trends:
                     ProGate {
-                        PayTrendsSheet(card: book, anchor: anchor, sample: sample != nil) { date in
+                        PayTrendsSheet(card: book, anchor: anchor, exitSample: leaveSampleSheet) { date in
                             anchor = date
                             panel = nil
                         }
@@ -189,7 +192,7 @@ struct TimeDesk: View {
                 HStack {
                     Text("Sample week").font(.subheadline.bold())
                     Spacer()
-                    Button("Exit sample") { sample = nil; anchor = Civil.today }.bold()
+                    Button("Exit sample", action: exitSample).bold()
                 }
                 if week.cents == 133_000, week.overtime == 300, book.receipts?.isEmpty != false {
                     Text("Tap “Compare your payslip” below. Enter $1,260 gross to see the difference.")
@@ -236,7 +239,8 @@ struct TimeDesk: View {
                 }
             }.background(.white, in: RoundedRectangle(cornerRadius: 18))
             Button { panel = .report } label: {
-                Label("Sign and share this week", systemImage: "signature")
+                Label(book.isSample ? "View sample report" : "Sign and share this week",
+                      systemImage: book.isSample ? "doc.text" : "signature")
                     .font(.headline).frame(maxWidth: .infinity, minHeight: 48)
             }.buttonStyle(.bordered)
             Button("Repeat shifts or copy last week") { panel = .repeatShift }
@@ -369,6 +373,18 @@ struct TimeDesk: View {
         }
         let review = current.draft(at: now)
         panel = .shift(review.shift, review: review)
+    }
+
+    private func leaveSampleSheet() {
+        guard sample != nil else { return }
+        returningToMyHours = true
+        panel = nil
+    }
+
+    private func exitSample() {
+        returningToMyHours = false
+        sample = nil
+        anchor = Civil.today
     }
 
     private func load() {

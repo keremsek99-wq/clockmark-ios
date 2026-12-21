@@ -3,6 +3,7 @@ import PDFKit
 
 struct ReportSheet: View {
     let week: Week
+    let exitSample: () -> Void
     let save: (Timecard) -> Bool
     @Environment(\.dismiss) private var dismiss
     @State private var card: Timecard
@@ -13,9 +14,10 @@ struct ReportSheet: View {
     @State private var export: PreparedTimesheet?
     @State private var error = false
 
-    init(card: Timecard, week: Week, save: @escaping (Timecard) -> Bool) {
+    init(card: Timecard, week: Week, exitSample: @escaping () -> Void, save: @escaping (Timecard) -> Bool) {
         _card = State(initialValue: card)
         self.week = week
+        self.exitSample = exitSample
         self.save = save
     }
 
@@ -42,26 +44,36 @@ struct ReportSheet: View {
                     Text(week.rules.description + (job == nil ? "" : " · Assigned overtime stays with each shift."))
                 }
                 payCheck(current)
-                Section {
-                    ReportSignature(strokes: $strokes)
-                } header: {
-                    Text("Worker signature · Optional")
-                } footer: {
-                    Text("Only the next PDF includes your signature. A new selection or pay change clears it.")
+                if week.isSample {
+                    Section {
+                        Text("Try a different job or compare sample gross pay. Signing and exporting are available for your own hours.")
+                            .font(.subheadline)
+                    }
+                } else {
+                    Section {
+                        ReportSignature(strokes: $strokes)
+                    } header: {
+                        Text("Worker signature · Optional")
+                    } footer: {
+                        Text("Only the next PDF includes your signature. A new selection or pay change clears it.")
+                    }
                 }
             }
-            .navigationTitle("Weekly report")
+            .navigationTitle(week.isSample ? "Sample report" : "Weekly report")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } }
             }
             .safeAreaInset(edge: .bottom) {
-                Button(action: prepare) {
-                    Label("Preview PDF & CSV", systemImage: "doc.text.magnifyingglass")
+                Button {
+                    if week.isSample { exitSample() } else { prepare() }
+                } label: {
+                    Label(week.isSample ? "Exit sample and log my hours" : "Preview PDF & CSV",
+                          systemImage: week.isSample ? "clock" : "doc.text.magnifyingglass")
                         .font(.headline).frame(maxWidth: .infinity, minHeight: 37)
                 }
                 .buttonStyle(.borderedProminent)
-                .disabled(current.week.rows.isEmpty)
+                .disabled(!week.isSample && current.week.rows.isEmpty)
                 .padding(.horizontal).padding(.vertical, 8).background(.bar)
             }
             .onChange(of: job) { _, _ in strokes.removeAll() }
@@ -91,7 +103,7 @@ struct ReportSheet: View {
                         .font(.headline.monospacedDigit())
                         .foregroundStyle(delta < 0 ? Color.red : Color.evergreen)
                 }
-                Toggle("Include comparison in files", isOn: $includeGross)
+                if !week.isSample { Toggle("Include comparison in files", isOn: $includeGross) }
             } else if selection.check == .stale {
                 Label("Hours or pay changed. Check your payslip again.", systemImage: "exclamationmark.triangle")
                     .font(.subheadline).foregroundStyle(.secondary)
@@ -100,7 +112,9 @@ struct ReportSheet: View {
         } header: {
             Text("Pay check · USD")
         } footer: {
-            if let delta = selection.delta {
+            if week.isSample && selection.delta == nil {
+                Text("Try a sample amount. It clears when you exit the sample.")
+            } else if let delta = selection.delta {
                 Text(delta == 0 ? "Your gross matches the estimate." :
                     "The amount entered is \(Civil.money(abs(delta))) \(delta < 0 ? "below" : "above") the estimate.")
             } else {
@@ -119,6 +133,7 @@ struct ReportSheet: View {
     }
 
     @MainActor private func prepare() {
+        guard !week.isSample else { return }
         let snapshot = TimesheetReport(week: week, job: job, card: card, includeGross: report.actual == nil || includeGross)
         guard !snapshot.week.rows.isEmpty else { return }
         do {
@@ -194,13 +209,14 @@ private struct GrossEntry: View {
                             .font(.callout).foregroundStyle(.red)
                     }
                 } footer: {
-                    Text("Use the gross amount before deductions for the selected week and jobs. Enter zero only when the gross amount is zero.")
+                    Text(report.week.isSample ? "Try a sample payslip amount. It clears when you exit the sample." :
+                            "Use the gross amount before deductions for the selected week and jobs. Enter zero only when the gross amount is zero.")
                 }
                 if previous != nil {
                     Button("Clear gross", role: .destructive) { typing = false; clearing = true }
                 }
             }
-            .navigationTitle(previous == nil ? "Enter gross" : "Edit gross")
+            .navigationTitle(report.week.isSample ? "Sample payslip" : (previous == nil ? "Enter gross" : "Edit gross"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }

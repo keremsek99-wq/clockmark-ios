@@ -206,6 +206,9 @@ struct Timecard: Codable {
     var jobs: [Job] = []
     var timer: Running?
     var receipts: [PayReceipt]? = nil
+    // Existing personal timecards have no marker. Keep it through edits and filtering.
+    private(set) var sampleOnly: Bool? = nil
+    var isSample: Bool { sampleOnly == true }
 
     var needsFirstShift: Bool {
         timer == nil && shifts.isEmpty && (receipts ?? []).isEmpty
@@ -265,11 +268,12 @@ struct Timecard: Codable {
             previous = label
             used[key, default: 0] += shift.paid
         }
-        return Week(first: start, rules: rules, rows: rows)
+        return Week(first: start, rules: rules, rows: rows, isSample: isSample)
     }
 
     static func example(at date: Date) -> Timecard {
         var example = Timecard()
+        example.sampleOnly = true
         example.rules.worker = "Alex Morgan"
         example.rules.rate = 2800
         example.jobs = [Job(name: "Warehouse A", rate: 2800), Job(name: "Inventory", rate: 2800)]
@@ -296,6 +300,7 @@ struct Week {
     let first: Date
     let rules: Rules
     let rows: [Earning]
+    let isSample: Bool
     var regular: Int { rows.reduce(0) { $0 + $1.regular } }
     var overtime: Int { rows.reduce(0) { $0 + $1.overtime } }
     var paid: Int { regular + overtime }
@@ -324,6 +329,7 @@ enum LocalCard {
         return card
     }
     static func save(_ card: Timecard) throws {
+        guard !card.isSample else { throw CocoaError(.fileWriteNoPermission) }
         try JSONEncoder().encode(card).write(to: file(), options: [.atomic, .completeFileProtection])
     }
 }

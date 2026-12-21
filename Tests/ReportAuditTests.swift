@@ -2,11 +2,38 @@ import XCTest
 import PDFKit
 @testable import ClockMark
 
+extension Timecard {
+    /// Match the arithmetic of the demo on a regular personal card.
+    static func exportFixture(at date: Date) -> Timecard {
+        let example = Timecard.example(at: date)
+        return Timecard(rules: example.rules, shifts: example.shifts, jobs: example.jobs)
+    }
+}
+
 final class ReportAuditTests: XCTestCase {
     private let monday = Civil.calendar.date(from: DateComponents(year: 2026, month: 12, day: 21))!
 
-    func testOnlySelectedJobAndItsGrossReachCSV() {
+    @MainActor func testSampleCanComparePayButCannotProduceSignedFiles() throws {
         var card = Timecard.example(at: monday)
+        let week = card.week(at: monday)
+        card.recordGross(126_000, week: week, job: nil)
+        let restored = try JSONDecoder().decode(Timecard.self, from: JSONEncoder().encode(card))
+        let report = TimesheetReport(week: restored.week(at: monday), card: restored)
+        XCTAssertEqual(report.delta, -7_000)
+        XCTAssertTrue(report.week.isSample)
+        let signature = [[CGPoint.zero, CGPoint(x: 0.75, y: 0.25)]]
+        XCTAssertTrue(TimesheetExport.csv(report).isEmpty)
+        XCTAssertTrue(TimesheetExport.pdf(report, strokes: signature).isEmpty)
+        XCTAssertThrowsError(try PreparedTimesheet(report: report, strokes: signature))
+        let job = week.filtered(job: "Inventory")
+        XCTAssertTrue(job.isSample)
+        XCTAssertEqual(job.cents, 32_200)
+        XCTAssertTrue(TimesheetExport.csv(job).isEmpty)
+        XCTAssertThrowsError(try PreparedTimesheet(week: job, strokes: []))
+    }
+
+    func testOnlySelectedJobAndItsGrossReachCSV() {
+        var card = Timecard.exportFixture(at: monday)
         let full = card.week(at: monday)
         card.recordGross(123456, week: full, job: nil)
         card.recordGross(99999, week: full, job: "Warehouse A")
@@ -26,7 +53,7 @@ final class ReportAuditTests: XCTestCase {
     }
 
     func testMissingAndZeroAreDistinct() {
-        var card = Timecard.example(at: monday)
+        var card = Timecard.exportFixture(at: monday)
         let full = card.week(at: monday)
         card.recordGross(0, week: full, job: nil)
         let all = TimesheetReport(week: full, card: card)
@@ -40,7 +67,7 @@ final class ReportAuditTests: XCTestCase {
     }
 
     func testChangedWeekWithholdsOldAmountUntilConfirmed() {
-        var card = Timecard.example(at: monday)
+        var card = Timecard.exportFixture(at: monday)
         let original = card.week(at: monday)
         card.recordGross(120012, week: original, job: nil)
         card.shifts[0].pause += 10
@@ -57,7 +84,7 @@ final class ReportAuditTests: XCTestCase {
     }
 
     func testHiddenGrossDoesNotDeleteOrExposeComparison() {
-        var card = Timecard.example(at: monday)
+        var card = Timecard.exportFixture(at: monday)
         let full = card.week(at: monday)
         card.recordGross(134001, week: full, job: nil)
         let hidden = TimesheetReport(week: full, card: card, includeGross: false)
@@ -71,7 +98,7 @@ final class ReportAuditTests: XCTestCase {
     }
 
     @MainActor func testSignedPreviewAndSharedFilesContainSameSelection() throws {
-        var card = Timecard.example(at: monday)
+        var card = Timecard.exportFixture(at: monday)
         let full = card.week(at: monday)
         card.recordGross(30000, week: full, job: "Inventory")
         let report = TimesheetReport(week: full, job: "Inventory", card: card)

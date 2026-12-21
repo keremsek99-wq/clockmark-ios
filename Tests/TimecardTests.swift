@@ -192,7 +192,7 @@ final class TimecardTests: XCTestCase {
     }
 
     @MainActor func testExportCleanupIsScopedAndRepeatable() throws {
-        let week = Timecard.example(at: monday).week(at: monday)
+        let week = Timecard.exportFixture(at: monday).week(at: monday)
         let signed = try PreparedTimesheet(week: week, strokes: [[.zero, CGPoint(x: 0.5, y: 0.5)]])
         defer { signed.remove() }
         let other = try PreparedTimesheet(week: week, strokes: [])

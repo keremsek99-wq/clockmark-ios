@@ -44,14 +44,15 @@ struct PayTrends {
 
     /// One line per calendar week. A missing log has no dollar value. Names,
     /// individual shift times and signatures never enter this export.
-    func csv(sample: Bool, includeChecks: Bool = false) -> String {
+    func csv(includeChecks: Bool = false) -> String {
+        guard !reports.contains(where: { $0.week.isSample }) else { return "" }
         var header = ["Source", "Scope", "Week starting", "Shifts", "Paid min", "OT min", "Est gross USD", "Overtime rule"]
         if includeChecks { header += ["Confirmed gross USD", "Entered minus estimate USD"] }
         var lines = [header.joined(separator: ",")]
         for report in reports {
             let week = report.week
             let logged = !week.rows.isEmpty
-            var fields = [sample ? "Sample" : "My hours", job == nil ? "All jobs" : "Single job",
+            var fields = ["My hours", job == nil ? "All jobs" : "Single job",
                           Civil.label(week.first, "yyyy-MM-dd"), String(week.rows.count)]
             fields += [logged ? String(week.paid) : "", logged ? String(week.overtime) : "",
                        logged ? Civil.decimal(week.cents) : "", TimesheetExport.cell(week.rules.description)]
@@ -79,17 +80,17 @@ private struct TrendsFile: Transferable {
 struct PayTrendsSheet: View {
     let card: Timecard
     let anchor: Date
-    let sample: Bool
+    let exitSample: () -> Void
     let openWeek: (Date) -> Void
     @Environment(\.dismiss) private var dismiss
     @State private var span: TrendSpan
     @State private var job: String?
     @State private var includeChecks = false
 
-    init(card: Timecard, anchor: Date, sample: Bool, openWeek: @escaping (Date) -> Void) {
+    init(card: Timecard, anchor: Date, exitSample: @escaping () -> Void, openWeek: @escaping (Date) -> Void) {
         self.card = card
         self.anchor = anchor
-        self.sample = sample
+        self.exitSample = exitSample
         self.openWeek = openWeek
         let count = card.loggedWeeks(endingAt: anchor, count: 12)
         let span = TrendSpan.allCases.first { card.loggedWeeks(endingAt: anchor, count: $0.rawValue) == count }
@@ -120,12 +121,18 @@ struct PayTrendsSheet: View {
                     weeklyBars(trend)
                     Text(card.rules.description + " · Current rules applied to saved shifts at their recorded rates. Live timers are excluded. Overnight shifts belong to their start date.")
                         .font(.caption).foregroundStyle(.secondary)
-                    if !trend.active.isEmpty { sharing(trend) }
+                    if card.isSample {
+                        Text("You can share a CSV after logging your own hours.").font(.subheadline)
+                        Button("Exit sample and log my hours", action: exitSample)
+                            .buttonStyle(.borderedProminent)
+                    } else if !trend.active.isEmpty {
+                        sharing(trend)
+                    }
                 }
                 .padding(18)
             }
             .background(Color.mist.ignoresSafeArea())
-            .navigationTitle(sample ? "Sample pay trends" : "Pay trends")
+            .navigationTitle(card.isSample ? "Sample pay trends" : "Pay trends")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } }
@@ -208,7 +215,7 @@ struct PayTrendsSheet: View {
             }
             Text("The CSV includes weekly hours and estimated pay. Worker names, job names and shift times stay private.")
                 .font(.caption).foregroundStyle(.secondary)
-            ShareLink(item: TrendsFile(csv: trend.csv(sample: sample, includeChecks: includeChecks)),
+            ShareLink(item: TrendsFile(csv: trend.csv(includeChecks: includeChecks)),
                       preview: SharePreview("ClockMark pay trends")) {
                 Label("Share weekly totals · CSV", systemImage: "square.and.arrow.up")
                     .font(.headline).frame(maxWidth: .infinity, minHeight: 36)

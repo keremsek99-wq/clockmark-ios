@@ -21,7 +21,8 @@ extension Week {
     func filtered(job: String?) -> Week {
         guard let job else { return self }
         let key = Job.key(job)
-        return Week(first: first, rules: rules, rows: rows.filter { Job.key($0.shift.job) == key })
+        return Week(first: first, rules: rules, rows: rows.filter { Job.key($0.shift.job) == key },
+                    isSample: isSample)
     }
 }
 

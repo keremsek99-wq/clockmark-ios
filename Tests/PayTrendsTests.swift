@@ -52,7 +52,7 @@ final class PayTrendsTests: XCTestCase {
     }
 
     func testZeroReceiptsAreIncludedButStaleAndUnrelatedChecksAreExcluded() {
-        var card = Timecard.example(at: monday)
+        var card = Timecard.exportFixture(at: monday)
         let previous = Civil.day(monday, plus: -7)
         card.shifts += Timecard.example(at: previous).shifts
         let current = card.week(at: monday)
@@ -67,37 +67,49 @@ final class PayTrendsTests: XCTestCase {
         XCTAssertEqual(full.reports[2].check, .stale)
         let job = PayTrends(card: card, anchor: monday, span: .four, job: "Inventory")
         XCTAssertEqual(job.checked, [77777 - 32200])
-        let csv = full.csv(sample: false, includeChecks: true)
+        let csv = full.csv(includeChecks: true)
         XCTAssertFalse(csv.contains("999.99"))
         XCTAssertFalse(csv.contains("777.77"))
         XCTAssertTrue(csv.contains(",0.00,-1330.00\r\n"))
     }
 
-    func testCSVIsSummaryOnlyAndConfirmationIsOptIn() {
+    func testSampleTrendsKeepVisibleTotalsWithoutExportingAnyCSV() {
         var card = Timecard.example(at: monday)
+        card.recordGross(31_415, week: card.week(at: monday), job: "Inventory")
+        for span in TrendSpan.allCases {
+            let trend = PayTrends(card: card, anchor: monday, span: span, job: "Inventory")
+            XCTAssertEqual(trend.cents, 32_200)
+            XCTAssertEqual(trend.netDifference, -785)
+            XCTAssertTrue(trend.csv().isEmpty)
+            XCTAssertTrue(trend.csv(includeChecks: true).isEmpty)
+        }
+    }
+
+    func testCSVIsSummaryOnlyAndConfirmationIsOptIn() {
+        var card = Timecard.exportFixture(at: monday)
         let week = card.week(at: monday)
         card.recordGross(31415, week: week, job: "inventory")
         let trend = PayTrends(card: card, anchor: monday, span: .four, job: "Inventory")
-        let csv = trend.csv(sample: true)
+        let csv = trend.csv()
         XCTAssertFalse(csv.contains(card.rules.worker))
         XCTAssertFalse(csv.contains("Inventory"))
         XCTAssertFalse(csv.contains("Warehouse"))
         XCTAssertFalse(csv.contains("314.15"))
         XCTAssertFalse(csv.contains("16:00"))
-        XCTAssertTrue(csv.contains("Sample,Single job,2026-12-21,1,540,300,322.00,"))
+        XCTAssertTrue(csv.contains("My hours,Single job,2026-12-21,1,540,300,322.00,"))
         XCTAssertTrue(csv.contains("2026-12-14,0,,,,"))
         XCTAssertEqual(csv.components(separatedBy: "\r\n").filter { !$0.isEmpty }.count, 5)
-        XCTAssertTrue(trend.csv(sample: true, includeChecks: true).contains(",314.15,-7.85\r\n"))
+        XCTAssertTrue(trend.csv(includeChecks: true).contains(",314.15,-7.85\r\n"))
     }
 
     func testAbsentJobRetainsScopeAcrossChangesAndEmptyWeeksHaveNoCheck() {
-        var card = Timecard.example(at: monday)
+        var card = Timecard.exportFixture(at: monday)
         card.shifts.append(Shift(day: Civil.day(monday, plus: -49), rate: 1600, job: "Old job"))
         let narrow = PayTrends(card: card, anchor: monday, span: .four, job: "Old job")
         XCTAssertTrue(narrow.jobs.contains("Old job"))
         XCTAssertNil(narrow.netDifference)
         XCTAssertEqual(narrow.shifts, 0)
-        XCTAssertFalse(narrow.csv(sample: false).contains("1330.00"))
+        XCTAssertFalse(narrow.csv().contains("1330.00"))
         let wide = PayTrends(card: card, anchor: monday, span: .eight, job: "Old job")
         XCTAssertEqual(wide.shifts, 1)
         XCTAssertEqual(wide.cents, 13_600)

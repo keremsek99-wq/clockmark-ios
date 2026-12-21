@@ -2,49 +2,59 @@
 
 [![iOS tests](https://github.com/keremsek99-wq/clockmark-ios/actions/workflows/ios-check.yml/badge.svg)](https://github.com/keremsek99-wq/clockmark-ios/actions/workflows/ios-check.yml)
 
-SwiftUI · iPhone · iOS 17+ · 0.3.0
+SwiftUI · iPhone · iOS 17+ · 0.5.0 (5)
 
 ClockMark turns shift records into weekly gross pay estimates. Track breaks, overnight shifts and different job rates with the timer or enter shifts manually.
 
-## Check a sample payslip
+## Log your first shift
 
-1. Select **Explore a sample week**. The example has 45 paid hours at $28 per hour with a 40-hour threshold and 1.5× overtime.
-2. Open **Compare your payslip** and select **Enter gross**. Enter `1260` for all jobs and save.
-3. The weekly estimate is **$1,330**. The sample payslip is **$70 lower**. Review the shifts before exporting the weekly PDF or CSV.
+1. Enter **Your hourly rate** in USD. Adjust the hours in the pay example to preview gross pay without logging time.
+2. Tap **Clock in now** to start the timer. Use **Break** and **Resume** for unpaid time, then **Stop & review**.
+3. Check your times and break minutes, then tap **Save**. For a shift you already worked, choose **Log a finished shift** instead and enter both times.
 
-The timer, shift editor, overtime settings, payslip comparisons and weekly reports are free. **Pay trends** is the optional Pro feature. It compares 4, 8 or 12 weeks and exports a summary CSV.
+On return, check the active timer or choose **Add shift** in the weekly log. **Sign and share this week** opens the report for your saved hours. Tracking, overtime settings, payslip comparisons and weekly PDF and CSV reports are free. Estimates use your rules and exclude payroll deductions. Records stay on the device.
 
-Shifts and payslip entries are stored on the device. Estimates use the configured rules and US dollars. They exclude tax and other payroll deductions.
+**Sample week.** Before logging your own shifts, choose **Explore a sample week → Compare your payslip → Enter gross**. Leave **All jobs** selected, enter `1260` and tap **Save**. The entered amount is USD 70 below the estimated gross of USD 1,330. Sample changes clear on exit. Signing and exporting require your own hours.
+
+## Try Pay trends
+
+Tap the info icon to open **Privacy & purchases → Preview Pay trends**. Switch between **Show hours** and **Show estimated pay** on the free four-week example. Tap **Continue free** to leave it.
+
+A one-time Pro purchase unlocks comparisons across 4, 8 or 12 weeks, job filters and a summary CSV. The weekly log also shows the **Pay trends** preview once two weeks have entries in the last 12 weeks.
 
 ## Run locally
 
 1. Open [ClockMark.xcodeproj](ClockMark.xcodeproj) in Xcode on macOS. Select the **ClockMark** scheme and an iPhone simulator running iOS 17 or later.
 2. Press **⌘R** to run or **⌘U** to run the [XCTest suite](Tests).
-3. To test the one-time Pro purchase locally, check **Edit Scheme → Run → Options → StoreKit Configuration** and select [Pro.storekit](Pro.storekit). Use **Restore purchases** to check access after relaunch.
+3. To simulate the one-time purchase, open **Edit Scheme → Run → Options → StoreKit Configuration** and select [Pro.storekit](Pro.storekit). Use **Restore purchases** to check access after relaunch.
 
-For a separate Turkish browser demo, download [ClockMark.html](preview/ClockMark.html) and open it in a browser with JavaScript enabled. The demo and the iOS app have independent local data.
+Open the downloaded [Turkish browser demo](preview/ClockMark.html) with JavaScript enabled. It stores data separately from the iOS app.
+
+## App Store review requests
+
+Each save that adds one or more new paid shifts counts once. Edits and sample shifts do not count.
+
+The [review logic](Sources/ProAccess.swift) requires four completions at least 30 seconds apart and 24 hours since the first. It waits for a quiet moment with no keyboard, modal or purchase in progress. Requests are limited to one per version, at least 120 days apart, and three per rolling year. StoreKit decides whether to show a prompt. TestFlight suppresses it.
 
 ## Checks
 
-Run `python3 tools/check.py` to validate the project and purchase configuration. GitHub Actions runs these checks and the XCTest suite on an iPhone simulator for pushes and pull requests to `main`.
+Run `python3 tools/check.py` to validate the project and StoreKit settings. Test the browser demo with `node --test tools/*.test.cjs` on Node.js 22+.
 
-With Node.js 22 or newer, run `node --test tools/*.test.cjs` for the browser demo tests. These tests use only built-in Node modules.
+On pushes and pull requests to `main`, the [iOS workflow](.github/workflows/ios-check.yml) runs both checks, verifies an unsigned iPhone Release archive and runs XCTest on a simulator. The `ClockMark-launch` artifact keeps two screenshots for 14 days. `ClockMark.png` shows first launch and `ClockMark-pro.png` shows the Pro example. To open that screen directly, pass `--preview-pro` to a Debug build in Simulator.
 
 ## Release checks and internal testing
 
-The app uses `com.keremsekerci.clockmark` and a single non-consumable product, `com.keremsekerci.clockmark.pro`. Confirm the explicit identifier, App Store Connect record and purchase in the Apple team account before testing transactions. The local StoreKit catalog only affects Xcode's Debug launch.
+Before external testing, verify the app record for `com.keremsekerci.clockmark` and the non-consumable product `com.keremsekerci.clockmark.pro` in App Store Connect. Xcode’s local catalog applies only to Debug launches.
 
-The regular [iOS workflow](.github/workflows/ios-check.yml) builds an unsigned iPhone Release archive, checks its contents and runs simulator tests. The `ClockMark-launch` artifact shows a fresh simulator launch and expires after 14 days. Signing credentials and distribution binaries are excluded from these artifacts.
-
-The separate [TestFlight workflow](.github/workflows/testflight.yml) runs manually on `main`. Restrict the `testflight` environment to `main` with a trusted reviewer before adding credentials. Use a current Apple Distribution identity and a separate App Store profile for this exact app.
+Run the [TestFlight workflow](.github/workflows/testflight.yml) manually on `main`. Restrict the `testflight` environment to `main` with a trusted reviewer before adding these credentials.
 
 | Environment secret | Value |
 | --- | --- |
-| `IOS_DIST_P12_BASE64` | Base64-encoded distribution certificate and private key in PKCS#12 format |
+| `IOS_DIST_P12_BASE64` | Apple Distribution certificate and private key as base64-encoded PKCS#12 |
 | `IOS_DIST_P12_PASSWORD` | Password for the PKCS#12 file |
-| `PROFILE_APP_BASE64` | Base64-encoded distribution provisioning profile matching this app and certificate |
+| `PROFILE_APP_BASE64` | Base64-encoded App Store provisioning profile for this app and certificate |
 | `ASC_KEY_ID`, `ASC_ISSUER_ID`, `ASC_KEY_P8_BASE64` | Team App Store Connect API key ID, issuer ID and base64-encoded private key for upload only |
 
-Start with `export-only` and an unused build number. The temporary runner verifies the signed archive, exports an IPA and discards it. Select `upload-internal` only when ready to send a build to Apple. It requests internal testing only. Check processing and tester access in App Store Connect. This workflow does not submit to App Review or invite testers.
+Use an unused build number. `export-only` verifies the signed archive, exports an IPA and discards it. `upload-internal` sends the build to Apple for internal testing. Check processing and manage testers in App Store Connect. The workflow neither invites testers nor submits to App Review.
 
 **First device check** — Log an overnight shift with a break, relaunch the app, then verify the weekly pay estimate and export.

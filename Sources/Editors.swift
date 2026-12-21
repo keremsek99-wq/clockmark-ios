@@ -50,10 +50,11 @@ struct ShiftEditor: View {
         self.review = review
         self.save = save
         _entry = State(initialValue: shift)
-        _price = State(initialValue: Civil.decimal(shift.rate))
+        _price = State(initialValue: shift.rate > 0 ? Civil.decimal(shift.rate) : "")
         _rest = State(initialValue: String(shift.pause))
     }
     private var isEdit: Bool { card.shifts.contains { $0.id == entry.id } }
+    private var firstEntry: Bool { card.needsFirstShift && !isEdit && !fromTimer }
     private var candidate: Shift {
         var value = entry
         value.day = Civil.day(entry.day)
@@ -63,6 +64,9 @@ struct ShiftEditor: View {
         return value
     }
     private var problem: String? {
+        if !isEdit && !fromTimer && candidate.start == candidate.end {
+            return "Set the start and finish times to see your gross pay."
+        }
         if let review, review.requiresCorrection, candidate.span == review.shift.span {
             return "Change the start or finish time to correct the duration before saving."
         }
@@ -86,6 +90,7 @@ struct ShiftEditor: View {
     var body: some View {
         NavigationStack {
             Form {
+                if firstEntry { rateSection }
                 Section {
                     DatePicker("Work date", selection: $entry.day, displayedComponents: .date)
                     DatePicker("Clock in", selection: time(\.start), displayedComponents: .hourAndMinute)
@@ -100,12 +105,14 @@ struct ShiftEditor: View {
                         Button("Apply \(minutes) min unpaid break") { rest = String(minutes) }
                     }
                     if let problem {
-                        Text(problem).font(.callout).foregroundStyle(.red)
+                        Text(problem).font(.callout)
+                            .foregroundStyle(!isEdit && !fromTimer && entry.start == entry.end ? Color.secondary : Color.red)
                     } else {
                         LabeledContent("Paid time", value: Civil.duration(candidate.paid))
                             .font(.headline).foregroundStyle(Color.evergreen)
                         if let amount = card.estimate(candidate) {
-                            LabeledContent("Shift gross", value: Civil.money(amount.cents))
+                            LabeledContent("Estimated gross", value: Civil.money(amount.cents))
+                                .font(.headline.monospacedDigit()).foregroundStyle(Color.evergreen)
                             if amount.overtime > 0 {
                                 LabeledContent("Includes overtime", value: Civil.duration(amount.overtime))
                                     .foregroundStyle(.brown)
@@ -123,26 +130,7 @@ struct ShiftEditor: View {
                         Text("An earlier finish means the next day. Time is assigned to the starting day using the clock times shown.")
                     }
                 }
-                Section("Job and rate") {
-                    if !card.jobs.isEmpty {
-                        Menu("Apply a job profile") {
-                            ForEach(card.jobs) { job in
-                                Button(job.name + " · " + Civil.money(job.rate)) {
-                                    entry.job = job.name
-                                    price = Civil.decimal(job.rate)
-                                }
-                            }
-                        }
-                    }
-                    TextField("Job or site (optional)", text: $entry.job).focused($typing)
-                        .onChange(of: entry.job) { _, name in
-                            if name.count > 48 { entry.job = String(name.prefix(48)) }
-                        }
-                    LabeledContent("Hourly rate (USD)") {
-                        TextField("25.00", text: $price).keyboardType(.decimalPad)
-                            .multilineTextAlignment(.trailing).focused($typing)
-                    }
-                }
+                if !firstEntry { rateSection }
                 if isEdit {
                     Button("Delete shift", role: .destructive) { deleting = true }
                 }
@@ -178,6 +166,36 @@ struct ShiftEditor: View {
             .alert("Could not save", isPresented: $error) { Button("OK") {} }
         }
     }
+    private var rateSection: some View {
+        Section {
+            LabeledContent("Hourly rate (USD)") {
+                TextField("0.00", text: $price).keyboardType(.decimalPad)
+                    .multilineTextAlignment(.trailing).focused($typing)
+                    .accessibilityLabel("Hourly rate in US dollars")
+            }
+            if !card.jobs.isEmpty {
+                Menu("Apply a job profile") {
+                    ForEach(card.jobs) { job in
+                        Button(job.name + " · " + Civil.money(job.rate)) {
+                            entry.job = job.name
+                            price = Civil.decimal(job.rate)
+                        }
+                    }
+                }
+            }
+            TextField("Job or site (optional)", text: $entry.job).focused($typing)
+                .onChange(of: entry.job) { _, name in
+                    if name.count > 48 { entry.job = String(name.prefix(48)) }
+                }
+        } header: {
+            Text("Job and rate")
+        } footer: {
+            if firstEntry && card.jobs.isEmpty {
+                Text("Saving this shift also sets your default hourly rate.")
+            }
+        }
+    }
+
     private func commit(remove: Bool, confirmed: Bool = false) {
         if let review {
             guard !remove, card.timer?.id == review.shift.id,
@@ -188,6 +206,7 @@ struct ShiftEditor: View {
         if !remove {
             guard problem == nil else { return }
             changed.shifts.append(candidate)
+            if firstEntry && card.jobs.isEmpty { changed.rules.rate = candidate.rate }
         }
         if fromTimer { changed.timer = nil }
         if save(changed) { dismiss() } else { error = true }
@@ -206,12 +225,12 @@ struct Preferences: View {
     @State private var error = false
     @FocusState private var typing: Bool
 
-    init(card: Timecard, anchor: Date, save: @escaping (Timecard) -> Bool) {
+    init(card: Timecard, anchor: Date, initialRate: String? = nil, save: @escaping (Timecard) -> Bool) {
         self.save = save
         self.anchor = anchor
         initialWeek = card.week(at: anchor)
         _card = State(initialValue: card)
-        _price = State(initialValue: Civil.decimal(card.rules.rate))
+        _price = State(initialValue: initialRate ?? Civil.decimal(card.rules.rate))
     }
     private var cleanName: String { jobTitle.trimmingCharacters(in: .whitespacesAndNewlines) }
     private var duplicate: Bool {
@@ -230,10 +249,10 @@ struct Preferences: View {
                             if name.count > 50 { card.rules.worker = String(name.prefix(50)) }
                         }
                     LabeledContent("Default rate (USD/h)") {
-                        TextField("25.00", text: $price).keyboardType(.decimalPad)
+                        TextField("0.00", text: $price).keyboardType(.decimalPad)
                             .multilineTextAlignment(.trailing).focused($typing)
                     }
-                    if Civil.rate(price) == nil {
+                    if !price.isEmpty && Civil.rate(price) == nil {
                         Text("Set a rate from $0.01 to $9,999.99.").foregroundStyle(.red)
                     }
                 } header: { Text("Timesheet") } footer: {

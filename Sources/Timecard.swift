@@ -207,6 +207,43 @@ struct Timecard: Codable {
     var timer: Running?
     var receipts: [PayReceipt]? = nil
 
+    var needsFirstShift: Bool {
+        timer == nil && shifts.isEmpty && (receipts ?? []).isEmpty
+    }
+
+    // A new entry has no duration or deducted break until the worker supplies hours.
+    func manualEntry(on day: Date, rate: Int, now: Date = Date(), zone: TimeZone = .current) -> Shift {
+        var local = Calendar(identifier: .gregorian)
+        local.timeZone = zone
+        let minute = local.component(.hour, from: now) * 60 + local.component(.minute, from: now)
+        return Shift(day: Civil.day(day), start: minute, end: minute, pause: 0, rate: rate)
+    }
+
+    func clockingIn(rate: Int, job: String = "", now: Date = Date(), zone: TimeZone = .current) -> Timecard? {
+        guard timer == nil, (1...999_999).contains(rate) else { return nil }
+        let active = Running(started: now, job: job, rate: rate)
+        let instant = active.draft(at: now, zone: zone).shift.startDate
+        guard !shifts.contains(where: { $0.startDate <= instant && instant < $0.endDate }) else { return nil }
+        var next = self
+        if needsFirstShift && job.isEmpty { next.rules.rate = rate }
+        next.timer = active
+        return next
+    }
+
+    // Each successful save is a single task, even when repeating several shifts.
+    func addsWork(to previous: Timecard) -> Bool {
+        guard shifts.count > previous.shifts.count else { return false }
+        let old = Set(previous.shifts.map(\.id))
+        return shifts.contains { !old.contains($0.id) && $0.paid > 0 }
+    }
+
+    func loggedWeeks(endingAt date: Date, count: Int) -> Int {
+        let end = Civil.day(Civil.start(date, sunday: rules.sunday), plus: 7)
+        let start = Civil.day(end, plus: -7 * count)
+        return Set(shifts.lazy.filter { $0.day >= start && $0.day < end }
+            .map { Civil.start($0.day, sunday: self.rules.sunday) }).count
+    }
+
     func week(at day: Date) -> Week {
         let start = Civil.start(day, sunday: rules.sunday)
         let next = Civil.day(start, plus: 7)

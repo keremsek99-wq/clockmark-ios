@@ -82,9 +82,19 @@ struct PayTrendsSheet: View {
     let sample: Bool
     let openWeek: (Date) -> Void
     @Environment(\.dismiss) private var dismiss
-    @State private var span: TrendSpan = .four
+    @State private var span: TrendSpan
     @State private var job: String?
     @State private var includeChecks = false
+
+    init(card: Timecard, anchor: Date, sample: Bool, openWeek: @escaping (Date) -> Void) {
+        self.card = card
+        self.anchor = anchor
+        self.sample = sample
+        self.openWeek = openWeek
+        let count = card.loggedWeeks(endingAt: anchor, count: 12)
+        let span = TrendSpan.allCases.first { card.loggedWeeks(endingAt: anchor, count: $0.rawValue) == count }
+        _span = State(initialValue: span ?? .twelve)
+    }
 
     var body: some View {
         let trend = PayTrends(card: card, anchor: anchor, span: span, job: job)

@@ -37,7 +37,9 @@ private enum Panel: Identifiable {
 }
 
 struct TimeDesk: View {
+    @EnvironmentObject private var store: ProAccess
     @State private var card = Timecard()
+    @State private var firstPrice = ""
     @State private var sample: Timecard?
     @State private var anchor = Civil.today
     @State private var panel: Panel?
@@ -49,6 +51,7 @@ struct TimeDesk: View {
 
     private var book: Timecard { sample ?? card }
     private var week: Week { book.week(at: anchor) }
+    private var firstRun: Bool { sample == nil && card.needsFirstShift }
 
     var body: some View {
         NavigationStack {
@@ -83,7 +86,7 @@ struct TimeDesk: View {
                         return false
                     }
                 case .rules:
-                    Preferences(card: book, anchor: anchor, save: commit)
+                    Preferences(card: book, anchor: anchor, initialRate: firstRun ? firstPrice : nil, save: commit)
                 case .report:
                     ReportSheet(card: book, week: week, save: commit)
                 case .trends:
@@ -107,7 +110,10 @@ struct TimeDesk: View {
                             } }
                     }.presentationDetents([.medium, .large])
                 case .clock:
-                    ClockPicker(card: book, start: begin)
+                    ClockPicker(card: book) { job in
+                        panel = nil
+                        begin(rate: job?.rate ?? card.rules.rate, job: job?.name ?? "")
+                    }
                         .presentationDetents([.medium, .large])
                 }
             }
@@ -132,96 +138,132 @@ struct TimeDesk: View {
 
     private var dashboard: some View {
         ScrollView {
-            VStack(spacing: 18) {
-                HStack(spacing: 9) {
-                    ProInfoButton(compact: true).tint(Color.evergreen)
+            VStack(spacing: 16) {
+                HStack(spacing: 4) {
+                    Image(systemName: "clock.badge.checkmark.fill")
+                        .font(.title2).foregroundStyle(Color.evergreen).accessibilityHidden(true)
                     Text("ClockMark").font(.title2.bold()).foregroundStyle(Color.deck)
+                        .lineLimit(1).minimumScaleFactor(0.7)
                     Spacer()
-                    Button { panel = .report } label: {
-                        Image(systemName: "square.and.arrow.up").frame(width: 40, height: 40)
-                    }.accessibilityLabel("Share timesheet").disabled(week.rows.isEmpty)
+                    ProInfoButton(compact: true)
                     Button { panel = .rules } label: {
-                        Image(systemName: "slider.horizontal.3").frame(width: 40, height: 40)
+                        Image(systemName: "slider.horizontal.3").frame(width: 44, height: 44)
                     }.accessibilityLabel("Pay rules and jobs")
                 }
-                if sample != nil {
-                    VStack(alignment: .leading, spacing: 6) {
-                        HStack {
-                            Text("Sample week").font(.subheadline.bold())
-                            Spacer()
-                            Button("Exit sample") { sample = nil; anchor = Civil.today }.bold()
-                        }
-                        if week.cents == 133_000, week.overtime == 300, book.receipts?.isEmpty != false {
-                            Text("Tap “Compare your payslip” below. Enter $1,260 gross to see the difference.")
-                                .font(.caption)
-                        }
-                    }.padding(12).background(Color.grass, in: RoundedRectangle(cornerRadius: 12))
-                }
-                weekPicker
-                WeeklyPanel(week: week) { day in
-                    anchor = day
-                    panel = .shift(Shift(day: day, rate: book.rules.rate), review: nil)
-                }
-                if sample == nil { tracker }
-                if !week.rows.isEmpty {
-                    Button { panel = .report } label: {
-                        GrossCheckLine(card: book, week: week)
-                    }.buttonStyle(.plain)
-                }
-                HStack {
-                    Text("Shift log").font(.title3.bold())
-                    Spacer()
-                    Button { panel = .repeatShift } label: {
-                        Image(systemName: "square.on.square").frame(width: 42, height: 42)
-                            .background(.white, in: Circle())
-                    }.accessibilityLabel("Repeat shifts or copy last week")
-                    Button {
-                        panel = .shift(Shift(day: anchor, rate: book.rules.rate), review: nil)
-                    } label: {
-                        Label("Add shift", systemImage: "plus").font(.subheadline.bold())
-                            .padding(.horizontal, 12).frame(minHeight: 40)
-                            .background(.white, in: Capsule())
+                if firstRun {
+                    FirstShift(price: $firstPrice, rules: card.rules, start: { begin(rate: $0) }, log: {
+                        let draft = card.manualEntry(on: Civil.today, rate: Civil.rate(firstPrice) ?? 0)
+                        panel = .shift(draft, review: nil)
+                    }, explore: {
+                        anchor = Civil.today
+                        sample = Timecard.example(at: anchor)
+                    })
+                    if !card.jobs.isEmpty {
+                        Button("Clock in with a saved job") { panel = .clock }
+                            .frame(minHeight: 44)
                     }
-                }
-                if week.rows.isEmpty {
-                    blank
                 } else {
-                    VStack(spacing: 0) {
-                        ForEach(week.rows) { row in
-                            Button { panel = .shift(row.shift, review: nil) } label: {
-                                ShiftLine(row: row)
-                            }.buttonStyle(.plain)
-                            if row.id != week.rows.last?.id { Divider().padding(.leading, 66) }
-                        }
-                    }.background(.white, in: RoundedRectangle(cornerRadius: 18))
-                    Button { panel = .report } label: {
-                        Label("Sign and share this week", systemImage: "signature")
-                            .font(.headline).frame(maxWidth: .infinity, minHeight: 48)
-                    }.buttonStyle(.bordered)
-                    Button("Repeat shifts or copy last week") { panel = .repeatShift }
-                        .font(.subheadline.weight(.semibold)).frame(minHeight: 40)
+                    weeklyDesk
                 }
-                if !book.shifts.isEmpty {
-                    Button { panel = .trends } label: {
-                        HStack(spacing: 12) {
-                            Image(systemName: "chart.bar.fill").foregroundStyle(Color.evergreen)
-                            VStack(alignment: .leading, spacing: 4) {
-                                Text("Pay trends").font(.subheadline.bold())
-                                Text("Compare up to 12 weeks of hours and pay.")
-                                    .font(.caption).foregroundStyle(.secondary)
-                            }
-                            Spacer(minLength: 4)
-                            Text("Pro").font(.caption.bold()).padding(.horizontal, 10).padding(.vertical, 5)
-                                .background(Color.grass, in: Capsule())
-                        }
-                        .multilineTextAlignment(.leading).foregroundStyle(Color.deck)
-                        .padding(15).background(.white, in: RoundedRectangle(cornerRadius: 17))
-                    }.buttonStyle(.plain)
-                }
-                Text("\(week.rules.description)  ·  Estimated in USD before deductions")
-                    .multilineTextAlignment(.center).font(.caption).foregroundStyle(.secondary)
             }.padding(.horizontal, 18).padding(.bottom, 30)
-        }.scrollIndicators(.hidden)
+        }.scrollIndicators(.hidden).scrollDismissesKeyboard(.interactively)
+    }
+
+    @ViewBuilder private var weeklyDesk: some View {
+        if sample == nil { tracker }
+        weekDetails
+        shiftLog
+        if sample == nil && !card.shifts.isEmpty {
+            let count = card.loggedWeeks(endingAt: anchor, count: 12)
+            if store.rights.unlocked || count >= 2 {
+                trendsLink(weeks: count)
+            }
+        }
+        Text("\(week.rules.description)  ·  Estimated in USD before deductions")
+            .multilineTextAlignment(.center).font(.caption).foregroundStyle(.secondary)
+    }
+
+    @ViewBuilder private var weekDetails: some View {
+        if sample != nil {
+            VStack(alignment: .leading, spacing: 6) {
+                HStack {
+                    Text("Sample week").font(.subheadline.bold())
+                    Spacer()
+                    Button("Exit sample") { sample = nil; anchor = Civil.today }.bold()
+                }
+                if week.cents == 133_000, week.overtime == 300, book.receipts?.isEmpty != false {
+                    Text("Tap “Compare your payslip” below. Enter $1,260 gross to see the difference.")
+                        .font(.caption)
+                }
+            }.padding(12).background(Color.grass, in: RoundedRectangle(cornerRadius: 12))
+        }
+        weekPicker
+        if !week.rows.isEmpty {
+            WeeklyPanel(week: week) { day in
+                panel = .shift(book.manualEntry(on: day, rate: book.rules.rate), review: nil)
+            }
+            if card.timer != nil {
+                Text("Weekly totals include saved shifts only.")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
+            Button { panel = .report } label: {
+                GrossCheckLine(card: book, week: week)
+            }.buttonStyle(.plain)
+        }
+    }
+
+    @ViewBuilder private var shiftLog: some View {
+        HStack {
+            Text("Shift log").font(.title3.bold())
+            Spacer()
+            Button {
+                panel = .shift(book.manualEntry(on: anchor, rate: book.rules.rate), review: nil)
+            } label: {
+                Label("Add shift", systemImage: "plus").font(.subheadline.bold())
+                    .padding(.horizontal, 12).frame(minHeight: 44)
+                    .background(.white, in: Capsule())
+            }
+        }
+        if week.rows.isEmpty {
+            blank
+        } else {
+            VStack(spacing: 0) {
+                ForEach(week.rows) { row in
+                    Button { panel = .shift(row.shift, review: nil) } label: {
+                        ShiftLine(row: row)
+                    }.buttonStyle(.plain)
+                    if row.id != week.rows.last?.id { Divider().padding(.leading, 66) }
+                }
+            }.background(.white, in: RoundedRectangle(cornerRadius: 18))
+            Button { panel = .report } label: {
+                Label("Sign and share this week", systemImage: "signature")
+                    .font(.headline).frame(maxWidth: .infinity, minHeight: 48)
+            }.buttonStyle(.bordered)
+            Button("Repeat shifts or copy last week") { panel = .repeatShift }
+                .font(.subheadline.weight(.semibold)).frame(minHeight: 40)
+        }
+    }
+
+    private func trendsLink(weeks: Int) -> some View {
+        Button { panel = .trends } label: {
+            HStack(spacing: 12) {
+                Image(systemName: "chart.bar.fill").foregroundStyle(Color.evergreen)
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("Pay trends").font(.subheadline.bold())
+                    Text(weeks > 1 ? "Compare hours and gross across \(weeks) logged weeks." : "View up to 12 weeks of hours and pay.")
+                        .font(.caption).foregroundStyle(.secondary)
+                }
+                Spacer(minLength: 4)
+                if store.rights.unlocked {
+                    Image(systemName: "chevron.right").font(.caption.bold())
+                } else {
+                    Text("Pro").font(.caption.bold()).padding(.horizontal, 10).padding(.vertical, 5)
+                        .background(Color.grass, in: Capsule())
+                }
+            }
+            .multilineTextAlignment(.leading).foregroundStyle(Color.deck)
+            .padding(15).background(.white, in: RoundedRectangle(cornerRadius: 17))
+        }.buttonStyle(.plain)
     }
 
     private var weekPicker: some View {
@@ -248,17 +290,16 @@ struct TimeDesk: View {
     private var blank: some View {
         VStack(spacing: 12) {
             Image(systemName: "calendar.badge.clock").font(.largeTitle).foregroundStyle(Color.evergreen)
-            Text("No shifts this week").font(.headline)
-            Text("Add a shift manually or start tracking. Your hours stay on this device.")
-                .font(.subheadline).foregroundStyle(.secondary).multilineTextAlignment(.center)
-            Button("Repeat shifts or copy last week") { panel = .repeatShift }
-                .font(.subheadline.bold()).frame(minHeight: 40)
-            if card.shifts.isEmpty && card.timer == nil && sample == nil {
-                Button("Explore a sample week") { sample = Timecard.example(at: anchor) }
+            Text("No saved shifts this week").font(.headline)
+            if card.timer != nil {
+                Text("Review and save your timer to add it to the week it started.")
+                    .font(.subheadline).foregroundStyle(.secondary).multilineTextAlignment(.center)
+            }
+            if !book.shifts.isEmpty {
+                Button("Repeat shifts or copy last week") { panel = .repeatShift }
                     .font(.subheadline.bold()).frame(minHeight: 44)
-                Text("Try a pay check with five sample shifts. Your own log stays separate.")
-                    .font(.caption).foregroundStyle(.secondary).multilineTextAlignment(.center)
-            } else if week.first != Civil.start(Civil.today, sunday: book.rules.sunday) {
+            }
+            if week.first != Civil.start(Civil.today, sunday: book.rules.sunday) {
                 Button("Return to this week") { anchor = Civil.today }
             }
         }.frame(maxWidth: .infinity).padding(20)
@@ -267,60 +308,49 @@ struct TimeDesk: View {
 
     @ViewBuilder private var tracker: some View {
         if let timer = card.timer {
-            VStack(spacing: 12) {
-                TimelineView(.periodic(from: .now, by: 1)) { context in
-                    let seconds = timer.elapsed(at: context.date)
-                    let stale = context.date.timeIntervalSince(timer.started) >= 86_400 || context.date < timer.started
-                    HStack {
-                        VStack(alignment: .leading, spacing: 4) {
-                            Text(timer.pausedAt == nil ? "ON SHIFT" : "ON BREAK")
-                                .tracking(1).font(.caption.bold()).foregroundStyle(Color.evergreen)
-                            Text(timer.job.isEmpty ? "Default job" : timer.job).font(.subheadline.bold())
+            VStack(alignment: .leading, spacing: 12) {
+                HStack(spacing: 8) {
+                    Image(systemName: timer.pausedAt == nil ? "record.circle" : "pause.circle")
+                        .accessibilityHidden(true)
+                    Text(timer.pausedAt == nil ? "ON SHIFT" : "UNPAID BREAK")
+                        .tracking(1).font(.caption.bold())
+                    Spacer()
+                    Menu {
+                        Button(role: .destructive) { discard = true } label: {
+                            Label("Discard timer", systemImage: "trash")
                         }
-                        Spacer()
-                        Text(String(format: "%02d:%02d:%02d", seconds / 3600, (seconds / 60) % 60, seconds % 60))
-                            .font(.title2.monospacedDigit().bold())
-                    }
-                    if stale {
-                        Text("This timer needs manual correction. Enter each shift under 24 hours separately.")
-                            .font(.caption).foregroundStyle(.red)
-                    } else if let estimate = card.liveEstimate(at: context.date) {
-                        HStack {
-                            Text(Civil.duration(estimate.regular) + " regular")
-                            Spacer()
-                            if estimate.overtime > 0 { Text(Civil.duration(estimate.overtime) + " OT") }
-                            Spacer()
-                            Text("≈ " + Civil.money(estimate.cents)).bold()
-                        }.font(.caption.monospacedDigit()).foregroundStyle(Color.evergreen)
-                    }
-                }
-                HStack {
-                    Button(timer.pausedAt == nil ? "Break" : "Resume") {
+                    } label: {
+                        Image(systemName: "ellipsis.circle").frame(width: 44, height: 44)
+                    }.accessibilityLabel("Timer options")
+                }.foregroundStyle(Color.grass)
+                TimerReadout(card: card, timer: timer)
+                HStack(spacing: 10) {
+                    Button {
                         var updated = card
                         updated.timer?.toggle(at: Date())
                         if !commit(updated) { savingError = true }
-                    }.buttonStyle(.bordered)
-                    Button("Stop & review") {
-                        let now = Date()
-                        var current = timer
-                        if current.pausedAt == nil {
-                            current.toggle(at: now)
-                            var updated = card
-                            updated.timer = current
-                            guard commit(updated) else { savingError = true; return }
-                        }
-                        let review = current.draft(at: now)
-                        panel = .shift(review.shift, review: review)
-                    }.buttonStyle(.borderedProminent)
-                    Spacer(minLength: 0)
-                    Button(role: .destructive) { discard = true } label: {
-                        Image(systemName: "trash").frame(minWidth: 34, minHeight: 40)
-                    }.accessibilityLabel("Discard timer")
+                    } label: {
+                        Text(timer.pausedAt == nil ? "Break" : "Resume")
+                            .frame(maxWidth: .infinity, minHeight: 50)
+                            .background(.white.opacity(0.14), in: RoundedRectangle(cornerRadius: 14))
+                    }
+                    Button { reviewTimer(timer) } label: {
+                        Text("Stop & review").foregroundStyle(Color.deck)
+                            .frame(maxWidth: .infinity, minHeight: 50)
+                            .background(Color.grass, in: RoundedRectangle(cornerRadius: 14))
+                    }
                 }
-            }.padding().background(.white, in: RoundedRectangle(cornerRadius: 18))
+                .font(.subheadline.bold()).buttonStyle(.plain)
+            }.padding(.horizontal, 18).padding(.top, 8).padding(.bottom, 18)
+                .foregroundStyle(.white).background(Color.deck, in: RoundedRectangle(cornerRadius: 22))
         } else {
-            Button { panel = .clock } label: {
-                Label("Clock in", systemImage: "play.fill").font(.headline)
+            Button {
+                if card.jobs.isEmpty { begin(rate: card.rules.rate) }
+                else { panel = .clock }
+            } label: {
+                Label(card.jobs.isEmpty ? "Clock in now · \(Civil.money(card.rules.rate))/h" : "Choose a job to clock in",
+                      systemImage: "play.fill").font(.headline)
+                    .padding(.horizontal, 10)
                     .frame(maxWidth: .infinity, minHeight: 52)
                     .background(Color.grass, in: RoundedRectangle(cornerRadius: 17))
                     .foregroundStyle(Color.deck)
@@ -328,9 +358,25 @@ struct TimeDesk: View {
         }
     }
 
+    private func reviewTimer(_ timer: Running) {
+        let now = Date()
+        var current = timer
+        if current.pausedAt == nil {
+            current.toggle(at: now)
+            var updated = card
+            updated.timer = current
+            guard commit(updated) else { savingError = true; return }
+        }
+        let review = current.draft(at: now)
+        panel = .shift(review.shift, review: review)
+    }
+
     private func load() {
         do {
             card = try LocalCard.read()
+            if FileManager.default.fileExists(atPath: try LocalCard.file().path) {
+                firstPrice = Civil.decimal(card.rules.rate)
+            }
             failed = false
             loaded = true
         } catch { failed = true }
@@ -339,22 +385,182 @@ struct TimeDesk: View {
         if sample != nil { sample = next; return true }
         do {
             try LocalCard.save(next)
+            let addedWork = next.addsWork(to: card)
             card = next
+            firstPrice = Civil.decimal(next.rules.rate)
+            if addedWork { ReviewMilestone.record() }
             return true
         } catch { return false }
     }
-    private func begin(_ job: Job?) {
-        panel = nil
-        let now = Date()
-        let active = Running(started: now, job: job?.name ?? "", rate: job?.rate ?? card.rules.rate)
-        let instant = active.draft(at: now).shift.startDate
-        guard !card.shifts.contains(where: { $0.startDate <= instant && instant < $0.endDate }) else {
+    private func begin(rate: Int, job: String = "") {
+        guard card.timer == nil else { return }
+        guard let next = card.clockingIn(rate: rate, job: job) else {
             overlap = true
             return
         }
-        var next = card
-        next.timer = active
         if commit(next) { anchor = Civil.today } else { savingError = true }
+    }
+}
+
+private struct TimerReadout: View {
+    let card: Timecard
+    let timer: Running
+
+    var body: some View {
+        TimelineView(.periodic(from: .now, by: 1)) { context in
+            let now = context.date
+            let seconds = timer.elapsed(at: now)
+            VStack(alignment: .leading, spacing: 8) {
+                Text(String(format: "%02d:%02d:%02d", seconds / 3600, (seconds / 60) % 60, seconds % 60))
+                    .font(.system(.largeTitle, design: .rounded, weight: .bold).monospacedDigit())
+                    .lineLimit(1).minimumScaleFactor(0.55)
+                    .accessibilityLabel("\(seconds / 3600) hours, \((seconds / 60) % 60) minutes, \(seconds % 60) seconds paid")
+                    .accessibilityAddTraits(.updatesFrequently)
+                if !timer.job.isEmpty { Text(timer.job).font(.subheadline.bold()) }
+                Text("\(Civil.money(timer.rate))/h · Started \(timer.started.formatted(date: .abbreviated, time: .shortened))")
+                    .font(.footnote).foregroundStyle(.white.opacity(0.85))
+                Divider().overlay(.white.opacity(0.2))
+                if timer.draft(at: now).requiresCorrection {
+                    Text("Review this timer to correct its hours. Each shift must be under 24 hours.")
+                        .font(.footnote)
+                } else if let estimate = card.liveEstimate(at: now) {
+                    LabeledContent("Est. gross", value: Civil.money(estimate.cents))
+                        .font(.headline.monospacedDigit()).foregroundStyle(Color.grass)
+                    if estimate.overtime > 0 {
+                        Text("\(Civil.duration(estimate.overtime)) of overtime included").font(.footnote)
+                    }
+                } else {
+                    Text(seconds < 60 ? "Gross pay appears after one paid minute." : "Review your hours to resolve a time conflict.")
+                        .font(.footnote)
+                }
+            }
+        }
+    }
+}
+
+private struct FirstShift: View {
+    @Binding var price: String
+    let rules: Rules
+    let start: (Int) -> Void
+    let log: () -> Void
+    let explore: () -> Void
+    @FocusState private var typing: Bool
+    @State private var hours = 8
+    private var rate: Int? { Civil.rate(price) }
+    private var invalid: Bool { !price.isEmpty && rate == nil }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            VStack(alignment: .leading, spacing: 18) {
+                HStack(spacing: 10) {
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text("FIRST SHIFT").font(.caption.bold()).tracking(1.4)
+                            .foregroundStyle(Color.grass)
+                        Text("Your hourly rate").font(.title.bold()).accessibilityAddTraits(.isHeader)
+                    }
+                    Spacer(minLength: 0)
+                    dial
+                }
+                HStack(spacing: 8) {
+                    Text("$").foregroundStyle(Color.evergreen)
+                    TextField("0.00", text: $price)
+                        .keyboardType(.decimalPad).focused($typing)
+                        .accessibilityLabel("Hourly rate in US dollars")
+                    Text("USD / hr").font(.subheadline.bold())
+                }.font(.title.monospacedDigit().bold()).foregroundStyle(Color.deck)
+                    .padding(.horizontal, 16).frame(minHeight: 64)
+                    .background(.white, in: RoundedRectangle(cornerRadius: 15))
+                    .contentShape(Rectangle()).onTapGesture { typing = true }
+                if invalid {
+                    Text("Enter $0.01 to $9,999.99 with up to two decimals.")
+                        .font(.callout).foregroundStyle(Color.grass)
+                } else {
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text("PAY EXAMPLE").font(.caption2.bold()).tracking(1)
+                            .foregroundStyle(Color.grass)
+                        Stepper(value: $hours, in: 1...12) {
+                            Text(hours == 1 ? "1 paid hour" : "\(hours) paid hours")
+                                .font(.subheadline.bold())
+                        }.environment(\.colorScheme, .dark)
+                            .accessibilityHint("Change the example only.")
+                        if let rate {
+                            Text(Civil.money(rate * hours) + " gross")
+                                .font(.title2.monospacedDigit().bold()).foregroundStyle(Color.grass)
+                                .contentTransition(.numericText())
+                        }
+                        Text(rate == nil ? "Enter your rate to preview gross pay." : "Before overtime and deductions. No hours logged.")
+                            .font(.footnote).foregroundStyle(.white.opacity(0.85))
+                    }
+                }
+                Button {
+                    guard let rate else { typing = true; return }
+                    typing = false
+                    start(rate)
+                } label: {
+                    Label("Clock in now", systemImage: "play.fill")
+                        .font(.headline).foregroundStyle(Color.deck)
+                        .frame(maxWidth: .infinity, minHeight: 54)
+                        .background(Color.grass, in: RoundedRectangle(cornerRadius: 15))
+                }.buttonStyle(.plain)
+                    .accessibilityHint(rate == nil ? "Enter a valid rate first." : "Starts the timer and saves your hourly rate.")
+                    .disabled(rate == nil).opacity(rate == nil ? 0.65 : 1)
+            }.padding(20).frame(maxWidth: .infinity, alignment: .leading)
+                .foregroundStyle(.white).background(Color.deck, in: RoundedRectangle(cornerRadius: 24))
+
+            Button {
+                typing = false
+                log()
+            } label: {
+                HStack(spacing: 12) {
+                    Image(systemName: "calendar.badge.plus").font(.title2).foregroundStyle(Color.evergreen)
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text("Log a finished shift").font(.headline)
+                        Text("Enter times and breaks, then review gross pay.")
+                            .font(.footnote).foregroundStyle(.secondary)
+                    }
+                    Spacer(minLength: 0)
+                    Image(systemName: "chevron.right").font(.footnote.bold())
+                }.multilineTextAlignment(.leading).foregroundStyle(Color.deck)
+                    .padding(16).frame(maxWidth: .infinity, alignment: .leading)
+                    .background(.white, in: RoundedRectangle(cornerRadius: 18))
+            }.buttonStyle(.plain)
+
+            Text("Your rate carries over to new shifts. \(rules.description).")
+                .font(.footnote).foregroundStyle(.secondary)
+            Divider()
+            Button {
+                typing = false
+                explore()
+            } label: {
+                Label("Explore a sample week", systemImage: "chart.bar")
+                    .font(.subheadline.bold()).frame(maxWidth: .infinity, minHeight: 44)
+            }
+            Text("Sample shifts stay separate. Your hours stay on this device.")
+                .font(.footnote).foregroundStyle(.secondary)
+                .frame(maxWidth: .infinity).multilineTextAlignment(.center)
+        }
+        .toolbar {
+            ToolbarItemGroup(placement: .keyboard) {
+                Spacer()
+                Button("Done") { typing = false }
+            }
+        }
+    }
+
+    private var dial: some View {
+        ZStack {
+            Circle().stroke(Color.white.opacity(0.18), lineWidth: 6)
+            Circle().trim(from: 0, to: CGFloat(hours) / 12)
+                .stroke(Color.grass, style: StrokeStyle(lineWidth: 6, lineCap: .round))
+                .rotationEffect(.degrees(-90))
+            ForEach(0..<12, id: \.self) { mark in
+                Capsule().frame(width: 2, height: mark % 3 == 0 ? 6 : 3)
+                    .offset(y: -21).rotationEffect(.degrees(Double(mark) * 30))
+            }
+            Capsule().frame(width: 3, height: 17).offset(y: -8)
+                .rotationEffect(.degrees(Double(hours) * 30))
+            Circle().fill(Color.grass).frame(width: 7, height: 7)
+        }.frame(width: 62, height: 62).padding(3).accessibilityHidden(true)
     }
 }
 

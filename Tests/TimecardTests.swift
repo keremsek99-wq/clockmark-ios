@@ -66,6 +66,74 @@ final class TimecardTests: XCTestCase {
         XCTAssertEqual(Timecard(shifts: [shift]).week(at: monday).cents, 1)
     }
 
+    func testFirstManualEntryHasNoImplicitHoursOrBreak() throws {
+        let card = Timecard()
+        let now = monday.addingTimeInterval(16 * 3600 + 35 * 60)
+        var draft = card.manualEntry(on: monday, rate: 0, now: now, zone: Civil.calendar.timeZone)
+        XCTAssertEqual(draft.start, 995)
+        XCTAssertEqual(draft.end, draft.start)
+        XCTAssertEqual(draft.pause, 0)
+        XCTAssertNil(card.estimate(draft))
+        draft.start = 515
+        XCTAssertNil(card.estimate(draft))
+        draft.rate = try XCTUnwrap(Civil.rate("18,75"))
+        XCTAssertEqual(card.estimate(draft)?.cents, 15_000)
+        XCTAssertTrue(card.needsFirstShift)
+        XCTAssertTrue(card.shifts.isEmpty)
+    }
+
+    func testFirstClockInRequiresRateAndPersistsOnlyTheTimer() throws {
+        let card = Timecard()
+        XCTAssertTrue(card.needsFirstShift)
+        XCTAssertNil(card.clockingIn(rate: 0))
+        XCTAssertNil(card.clockingIn(rate: 1_000_000))
+        let running = try XCTUnwrap(card.clockingIn(rate: 1975, now: monday, zone: Civil.calendar.timeZone))
+        XCTAssertEqual(running.rules.rate, 1975)
+        XCTAssertEqual(running.timer?.rate, 1975)
+        XCTAssertTrue(running.shifts.isEmpty)
+        XCTAssertFalse(running.needsFirstShift)
+        XCTAssertFalse(running.addsWork(to: card))
+        XCTAssertNil(running.clockingIn(rate: 2800))
+        XCTAssertEqual(running.liveEstimate(at: monday.addingTimeInterval(3600), zone: Civil.calendar.timeZone)?.cents, 1975)
+        let job = try XCTUnwrap(card.clockingIn(rate: 2700, job: "Night"))
+        XCTAssertEqual(job.rules.rate, card.rules.rate)
+        XCTAssertEqual(job.timer?.job, "Night")
+    }
+
+    func testClockInRespectsOvernightShiftEnd() {
+        let night = Shift(day: monday, start: 1380, end: 60, pause: 0, rate: 2000)
+        let card = Timecard(shifts: [night])
+        let zone = Civil.calendar.timeZone
+        XCTAssertNil(card.clockingIn(rate: 2000, now: night.endDate.addingTimeInterval(-1), zone: zone))
+        XCTAssertNotNil(card.clockingIn(rate: 2000, now: night.endDate, zone: zone))
+    }
+
+    func testOnlyNewPaidWorkQualifiesAsACompletedTask() {
+        let blank = Timecard()
+        var saved = Timecard(shifts: [Shift(day: monday, rate: 1800)])
+        XCTAssertTrue(saved.addsWork(to: blank))
+        let prior = saved
+        saved.shifts[0].rate = 2200
+        XCTAssertFalse(saved.addsWork(to: prior))
+        XCTAssertFalse(blank.addsWork(to: saved))
+        XCTAssertFalse(saved.addsWork(to: saved))
+        saved.shifts.append(Shift(day: monday, start: 60, end: 60, pause: 0, rate: 1800))
+        XCTAssertFalse(saved.addsWork(to: prior))
+    }
+
+    func testTrendContextCountsDistinctWeeksInsideSelectedRange() {
+        var card = Timecard.example(at: monday)
+        XCTAssertEqual(card.loggedWeeks(endingAt: monday, count: 12), 1)
+        for offset in [-84, -77, 7] {
+            card.shifts.append(Shift(day: Civil.day(monday, plus: offset), rate: 1800))
+        }
+        XCTAssertEqual(card.loggedWeeks(endingAt: monday, count: 12), 2)
+        XCTAssertEqual(card.loggedWeeks(endingAt: monday, count: 4), 1)
+        card.rules.sunday = true
+        card.shifts.append(Shift(day: Civil.day(monday, plus: 6), rate: 1800))
+        XCTAssertEqual(card.loggedWeeks(endingAt: monday, count: 12), 2)
+    }
+
     func testRunningClockPersistsBreaks() throws {
         let started = monday.addingTimeInterval(23 * 3600)
         var timer = Running(started: started, job: "Late", rate: 5000)

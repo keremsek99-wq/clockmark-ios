@@ -151,7 +151,12 @@ final class FirstVisitUITests: XCTestCase {
         }
         wait(file, "backup in Files", 20)
         capture("files")
+        Thread.sleep(forTimeInterval: 1)
         file.tap()
+        if !browse.waitForNonExistence(timeout: 8) {
+            print("UINOTE: Files needed a second tap on the backup")
+            file.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.3)).tap()
+        }
         wait(app.buttons["Replace with 1 shift"].firstMatch, "restore confirmation").tap()
         wait(savedShift, "restored shift")
         XCTAssertFalse(offer.waitForExistence(timeout: 4))

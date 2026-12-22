@@ -655,7 +655,7 @@ private struct FirstShift: View {
                             .font(.footnote).foregroundStyle(.white.opacity(0.85))
                             .fixedSize(horizontal: false, vertical: true)
                     }
-                }.tint(Color.grass)
+                }.tint(Color.grass).environment(\.colorScheme, .dark)
                 Button {
                     guard let rate else { typing = true; return }
                     typing = false

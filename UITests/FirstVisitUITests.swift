@@ -100,7 +100,9 @@ final class FirstVisitUITests: XCTestCase {
             .matching(NSPredicate(format: "label == 'Save to Files'")).firstMatch
         wait(files, "Save to Files", 20).tap()
         let confirm = app.navigationBars.buttons["Save"].firstMatch
-        wait(confirm, "Files save button", 20).tap()
+        wait(confirm, "Files save button", 20)
+        capture("saving")
+        confirm.tap()
         Thread.sleep(forTimeInterval: 3)
         wait(app.navigationBars["Pay rules and jobs"], "rules after saving")
         app.navigationBars["Pay rules and jobs"].buttons["Cancel"].tap()
@@ -117,6 +119,14 @@ final class FirstVisitUITests: XCTestCase {
         scroll(to: app.buttons["Restore from a backup"], "restore").tap()
         let file = app.descendants(matching: .any)
             .matching(NSPredicate(format: "label BEGINSWITH 'ClockMark-Backup'")).firstMatch
+        // Files opens on Recents. A new file sits under Browse, On My iPhone.
+        for place in ["Browse", "On My iPhone"] where !file.waitForExistence(timeout: 4) {
+            let step = app.descendants(matching: .any)
+                .matching(NSPredicate(format: "label == %@ AND elementType IN %@", place,
+                                      [XCUIElement.ElementType.button.rawValue, XCUIElement.ElementType.cell.rawValue,
+                                       XCUIElement.ElementType.staticText.rawValue])).firstMatch
+            if step.waitForExistence(timeout: 6) { step.tap() }
+        }
         wait(file, "backup in Files", 20)
         capture("files")
         file.tap()

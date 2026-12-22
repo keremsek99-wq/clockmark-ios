@@ -24,6 +24,24 @@
 			path = "Sources/PayAudit.swift";
 			sourceTree = "<group>";
 		};
+		7BD652FE9E40AC2D081F770F = {
+			isa = PBXFileReference;
+			lastKnownFileType = sourcecode.swift;
+			path = "Sources/ClockOutReminder.swift";
+			sourceTree = "<group>";
+		};
+		60C18A9F012AF3C9188FF62E = {
+			isa = PBXFileReference;
+			lastKnownFileType = sourcecode.swift;
+			path = "Sources/CardBackup.swift";
+			sourceTree = "<group>";
+		};
+		5C590AB72207DCABC93304EA = {
+			isa = PBXFileReference;
+			lastKnownFileType = sourcecode.swift;
+			path = "Sources/PayReasons.swift";
+			sourceTree = "<group>";
+		};
 		A10000000000000000000004 = {
 			isa = PBXFileReference;
 			lastKnownFileType = sourcecode.swift;
@@ -82,6 +100,18 @@
 			isa = PBXFileReference;
 			lastKnownFileType = sourcecode.swift;
 			path = "Tests/PayAuditTests.swift";
+			sourceTree = "<group>";
+		};
+		5E3DC2E4262AE2A0719914E5 = {
+			isa = PBXFileReference;
+			lastKnownFileType = sourcecode.swift;
+			path = "Tests/FirstUseTests.swift";
+			sourceTree = "<group>";
+		};
+		1E366AB93664B26E1A51FDB3 = {
+			isa = PBXFileReference;
+			lastKnownFileType = sourcecode.swift;
+			path = "Tests/PayReasonsTests.swift";
 			sourceTree = "<group>";
 		};
 		A1000000000000000000000E = {
@@ -161,6 +191,9 @@
 				A10000000000000000000001,
 				A10000000000000000000002,
 				A10000000000000000000003,
+				7BD652FE9E40AC2D081F770F,
+				60C18A9F012AF3C9188FF62E,
+				5C590AB72207DCABC93304EA,
 				A10000000000000000000004,
 				A10000000000000000000005,
 				A10000000000000000000006,
@@ -187,6 +220,8 @@
 			isa = PBXGroup;
 			children = (
 				A1000000000000000000000D,
+				5E3DC2E4262AE2A0719914E5,
+				1E366AB93664B26E1A51FDB3,
 				A1000000000000000000000E,
 				A1000000000000000000000F,
 				A10000000000000000000010,
@@ -309,8 +344,8 @@
 			buildSettings = {
 				GENERATE_INFOPLIST_FILE = YES;
 				PRODUCT_NAME = "$(TARGET_NAME)";
-				MARKETING_VERSION = 0.7.0;
-				CURRENT_PROJECT_VERSION = 7;
+				MARKETING_VERSION = 0.8.0;
+				CURRENT_PROJECT_VERSION = 8;
 				CODE_SIGN_STYLE = Automatic;
 				DEVELOPMENT_TEAM = Y2QMC43SDB;
 				PRODUCT_BUNDLE_IDENTIFIER = com.keremsekerci.clockmark;
@@ -334,8 +369,8 @@
 			buildSettings = {
 				GENERATE_INFOPLIST_FILE = YES;
 				PRODUCT_NAME = "$(TARGET_NAME)";
-				MARKETING_VERSION = 0.7.0;
-				CURRENT_PROJECT_VERSION = 7;
+				MARKETING_VERSION = 0.8.0;
+				CURRENT_PROJECT_VERSION = 8;
 				CODE_SIGN_STYLE = Automatic;
 				DEVELOPMENT_TEAM = Y2QMC43SDB;
 				PRODUCT_BUNDLE_IDENTIFIER = com.keremsekerci.clockmark;
@@ -373,6 +408,18 @@
 		A10000000000000000000028 = {
 			isa = PBXBuildFile;
 			fileRef = A10000000000000000000003;
+		};
+		354BD892F281E97F752DA1F9 = {
+			isa = PBXBuildFile;
+			fileRef = 7BD652FE9E40AC2D081F770F;
+		};
+		11133454452B623934DFEDA4 = {
+			isa = PBXBuildFile;
+			fileRef = 60C18A9F012AF3C9188FF62E;
+		};
+		8F2C87E44A606E1EBBD2FC38 = {
+			isa = PBXBuildFile;
+			fileRef = 5C590AB72207DCABC93304EA;
 		};
 		A10000000000000000000029 = {
 			isa = PBXBuildFile;
@@ -417,6 +464,9 @@
 				A10000000000000000000026,
 				A10000000000000000000027,
 				A10000000000000000000028,
+				354BD892F281E97F752DA1F9,
+				11133454452B623934DFEDA4,
+				8F2C87E44A606E1EBBD2FC38,
 				A10000000000000000000029,
 				A1000000000000000000002A,
 				A1000000000000000000002B,
@@ -488,8 +538,8 @@
 			buildSettings = {
 				GENERATE_INFOPLIST_FILE = YES;
 				PRODUCT_NAME = "$(TARGET_NAME)";
-				MARKETING_VERSION = 0.7.0;
-				CURRENT_PROJECT_VERSION = 7;
+				MARKETING_VERSION = 0.8.0;
+				CURRENT_PROJECT_VERSION = 8;
 				CODE_SIGN_STYLE = Automatic;
 				DEVELOPMENT_TEAM = Y2QMC43SDB;
 				PRODUCT_BUNDLE_IDENTIFIER = com.keremsekerci.clockmark.tests;
@@ -508,8 +558,8 @@
 			buildSettings = {
 				GENERATE_INFOPLIST_FILE = YES;
 				PRODUCT_NAME = "$(TARGET_NAME)";
-				MARKETING_VERSION = 0.7.0;
-				CURRENT_PROJECT_VERSION = 7;
+				MARKETING_VERSION = 0.8.0;
+				CURRENT_PROJECT_VERSION = 8;
 				CODE_SIGN_STYLE = Automatic;
 				DEVELOPMENT_TEAM = Y2QMC43SDB;
 				PRODUCT_BUNDLE_IDENTIFIER = com.keremsekerci.clockmark.tests;
@@ -534,6 +584,14 @@
 		A1000000000000000000003D = {
 			isa = PBXBuildFile;
 			fileRef = A1000000000000000000000D;
+		};
+		DEDDEC62BF8D3FF609676A9A = {
+			isa = PBXBuildFile;
+			fileRef = 5E3DC2E4262AE2A0719914E5;
+		};
+		375DE026064C1133A7894A47 = {
+			isa = PBXBuildFile;
+			fileRef = 1E366AB93664B26E1A51FDB3;
 		};
 		A1000000000000000000003E = {
 			isa = PBXBuildFile;
@@ -564,6 +622,8 @@
 			buildActionMask = 2147483647;
 			files = (
 				A1000000000000000000003D,
+				DEDDEC62BF8D3FF609676A9A,
+				375DE026064C1133A7894A47,
 				A1000000000000000000003E,
 				A1000000000000000000003F,
 				A10000000000000000000040,

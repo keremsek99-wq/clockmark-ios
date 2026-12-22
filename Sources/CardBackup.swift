@@ -1,0 +1,65 @@
+import SwiftUI
+import CoreTransferable
+import UniformTypeIdentifiers
+
+/// A plain copy of the saved timecard. It leaves the device only when shared.
+struct CardBackup: Transferable {
+    let card: Timecard
+
+    /// A running timer would keep counting inside the file, so it stays out.
+    var contents: Timecard {
+        var copy = card
+        copy.timer = nil
+        return copy
+    }
+
+    static var transferRepresentation: some TransferRepresentation {
+        DataRepresentation(exportedContentType: .json) { (backup: CardBackup) in
+            try JSONEncoder().encode(backup.contents)
+        }
+        .suggestedFileName("ClockMark-Backup.json")
+    }
+}
+
+struct BackupSection: View {
+    let saved: Timecard
+    let restore: (Timecard) -> Bool
+    @State private var choosing = false
+    @State private var pending: Timecard?
+    @State private var trouble: String?
+
+    var body: some View {
+        Section {
+            ShareLink(item: CardBackup(card: saved), preview: SharePreview("ClockMark-Backup.json")) {
+                Label("Save a backup file", systemImage: "square.and.arrow.up")
+            }.disabled(saved.shifts.isEmpty && saved.jobs.isEmpty)
+            Button { choosing = true } label: {
+                Label("Restore from a backup", systemImage: "arrow.counterclockwise")
+            }
+            .disabled(saved.timer != nil)
+            .fileImporter(isPresented: $choosing, allowedContentTypes: [.json]) { result in
+                do {
+                    let url = try result.get()
+                    let scoped = url.startAccessingSecurityScopedResource()
+                    defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+                    pending = try LocalCard.decode(Data(contentsOf: url))
+                } catch { trouble = "This file is not a ClockMark backup. Your hours have not changed." }
+            }
+            .confirmationDialog("Replace the hours on this phone?", isPresented: Binding(
+                get: { pending != nil }, set: { if !$0 { pending = nil } }
+            ), titleVisibility: .visible, presenting: pending) { card in
+                Button("Replace with \(card.shifts.count) shifts", role: .destructive) {
+                    if !restore(card) { trouble = "Could not save the backup. Your hours have not changed." }
+                }
+                Button("Cancel", role: .cancel) {}
+            } message: { _ in
+                Text("This replaces \(saved.shifts.count) saved shifts. Save a backup first if you need them.")
+            }
+            .alert("Backup", isPresented: Binding(get: { trouble != nil }, set: { if !$0 { trouble = nil } })) {
+                Button("OK") {}
+            } message: { Text(trouble ?? "") }
+        } header: { Text("Backup") } footer: {
+            Text(saved.timer == nil ? "The file holds your shifts, rates and payslip amounts. Save it to Files or iCloud Drive before you change phones." : "Clock out before you restore a backup. A running timer is not part of the file.")
+        }
+    }
+}

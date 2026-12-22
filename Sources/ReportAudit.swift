@@ -16,7 +16,7 @@ struct ReportSheet: View {
 
     init(card: Timecard, week: Week, exitSample: @escaping () -> Void, save: @escaping (Timecard) -> Bool) {
         _card = State(initialValue: card)
-        self.week = week
+        self.week = card.payPeriod(at: week.first)
         self.exitSample = exitSample
         self.save = save
     }
@@ -60,7 +60,7 @@ struct ReportSheet: View {
                     }
                 }
             }
-            .navigationTitle(week.isSample ? "Sample report" : "Weekly report")
+            .navigationTitle(week.isSample ? "Sample report" : (week.weeks == 2 ? "Two-week report" : "Weekly report"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } }
@@ -103,6 +103,10 @@ struct ReportSheet: View {
                     Text(TimesheetReport.signed(delta))
                         .font(.headline.monospacedDigit())
                         .foregroundStyle(delta < 0 ? Color.red : Color.evergreen)
+                }
+                if delta != 0 {
+                    PayReasonList(reasons: PayExplainer.reasons(card: card, period: week, job: job, actual: cents),
+                                  isSample: week.isSample)
                 }
                 if !week.isSample { Toggle("Include comparison in files", isOn: $includeGross) }
             } else if selection.check == .stale {
@@ -314,7 +318,7 @@ private struct TimesheetPreview: View {
                             .font(.headline).frame(maxWidth: .infinity, minHeight: 37)
                     }
                     .buttonStyle(.borderedProminent).padding()
-                    .sheet(isPresented: $paywall) { ProPaywall() }
+                    .sheet(isPresented: $paywall) { ProPaywall(pitch: ProCatalog.sharing) }
                 }
             }
             .navigationTitle("Report preview")

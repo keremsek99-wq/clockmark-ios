@@ -8,8 +8,8 @@
       "internalID" : "BE9ED17D",
       "localizations" : [
         {
-          "description" : "Share signed timesheets and compare weeks.",
-          "displayName" : "Reports and trends",
+          "description" : "Find pay gaps and share signed timesheets.",
+          "displayName" : "Payslip check",
           "locale" : "en_US"
         }
       ],

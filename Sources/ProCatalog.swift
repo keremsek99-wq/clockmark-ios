@@ -3,14 +3,14 @@ import SwiftUI
 enum ProCatalog {
     static let app = "ClockMark"
     static let id = "com.keremsekerci.clockmark.pro"
-    static let symbol = "chart.bar.fill"
-    static let title = "Reports and trends"
-    static let headline = "Put your hours on paper."
-    static let lead = "Send a signed weekly timesheet and see how your pay moves."
-    static let points = ["Share weekly PDF and CSV timesheets.", "Add your signature to the PDF.", "Compare 4, 8 or 12 weeks by job."]
-    static let nextStep = "Open a weekly report to share it, or Pay trends below the log."
-    static let free = "Shift tracking, overtime rules, payslip checks and report previews."
-    static let data = "Shifts, pay settings and saved payslips are stored locally. Reports may contain pay details. A signature is used only for the requested PDF. Review each export before sharing."
+    static let symbol = "doc.text.magnifyingglass"
+    static let title = "Payslip check"
+    static let headline = "Find out why your pay is off."
+    static let lead = "ClockMark compares your payslip with your own hours and looks for the cause."
+    static let points = ["See possible reasons for a gap in your pay.", "Share signed PDF and CSV timesheets.", "Compare 4, 8 or 12 weeks by job."]
+    static let nextStep = "Open a report and enter the gross amount from your payslip."
+    static let free = "Shift tracking, overtime rules, payslip comparison, report previews and backups."
+    static let data = "Shifts, pay settings and saved payslips are stored locally. A backup file leaves your phone only when you save or share it. Reports may contain pay details. A signature is used only for the requested PDF. Review each export before sharing."
     static let spanishPoints = points
     static let spanishTitle = title
     static let spanishHeadline = headline
@@ -20,6 +20,18 @@ enum ProCatalog {
     static let spanishData = data
     static let privacyURL = "https://keremsek99-wq.github.io/privacy/clockmark.html"
     static let ink = Color.deck
+
+    static let firstShift = ProPitch(headline: "Ready for payday.",
+                                     lead: "Your first shift is saved. When your payslip arrives, Pro helps you find out why the amount is off.")
+    static let sharing = ProPitch(headline: "Send this timesheet.",
+                                  lead: "Pro shares your report as a PDF or CSV, with your signature if you add one.")
+    static let trends = ProPitch(headline: "Compare your weeks.",
+                                 lead: "Pro shows hours and pay across 4, 8 or 12 weeks, for every job.")
+    static func gap(_ count: Int) -> ProPitch {
+        ProPitch(headline: "See why your pay is off.",
+                 lead: count == 1 ? "Your hours point to 1 possible reason. Pro shows it with the amount." :
+                    "Your hours point to \(count) possible reasons. Pro shows each one with the amount.")
+    }
     static let accent = Color.grass
 }
 
@@ -45,28 +57,20 @@ private struct ExampleToggle: View {
 
 struct ProExample: View {
     let es: Bool
-    @State private var gross = true
-    private let hours = [30, 35, 32, 40]
+    @State private var math = false
     var body: some View {
-        VStack(alignment: .leading, spacing: 9) {
-            ExampleLabel(caption: "Sample · 4 weeks at $20/hr")
-            Text(gross ? "$800 estimated gross" : "40 hours this week")
-                .font(.title3.bold()).monospacedDigit()
-            HStack(alignment: .bottom, spacing: 10) {
-                ForEach(hours.indices, id: \.self) { index in
-                    let h = hours[index]
-                    VStack(spacing: 5) {
-                        Text(gross ? "$\(h * 20)" : "\(h)h")
-                            .font(.caption.bold()).monospacedDigit()
-                        RoundedRectangle(cornerRadius: 5)
-                            .fill(index == 3 ? ProCatalog.accent : Color.white.opacity(0.45))
-                            .frame(height: CGFloat(h))
-                            .accessibilityHidden(true)
-                    }.accessibilityElement(children: .combine)
-                     .accessibilityLabel("Week \(index + 1), \(h) hours, \(h * 20) dollars")
-                }
+        VStack(alignment: .leading, spacing: 8) {
+            ExampleLabel(caption: "Sample · 45 hours at $28")
+            LabeledContent("Your hours", value: "$1,330")
+            LabeledContent("Payslip", value: "$1,260")
+            LabeledContent("Difference", value: "−$70").font(.title3.bold())
+            Divider().overlay(Color.white.opacity(0.35))
+            Label("Overtime paid at the regular rate", systemImage: "lightbulb.fill")
+                .font(.subheadline.bold()).foregroundStyle(ProCatalog.accent)
+            if math {
+                Text("5 overtime hours × $14 extra = $70").font(.footnote)
             }
-            ExampleToggle(label: gross ? "Show hours" : "Show estimated pay") { gross.toggle() }
-        }
+            ExampleToggle(label: math ? "Hide the math" : "Show the math") { math.toggle() }
+        }.monospacedDigit()
     }
 }

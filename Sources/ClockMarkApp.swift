@@ -49,6 +49,11 @@ struct TimeDesk: View {
     @State private var savingError = false
     @State private var discard = false
     @State private var overlap = false
+    @State private var reminderDenied = false
+    // The first saved shift or a checked sample payslip earns one offer.
+    @State private var earnedOffer = false
+    @State private var offerReady = false
+    @State private var checkedSample = false
 
     private var book: Timecard { sample ?? card }
     private var week: Week { book.week(at: anchor) }
@@ -83,6 +88,10 @@ struct TimeDesk: View {
             .task { if !loaded { load() } }
             .sheet(item: $panel, onDismiss: {
                 if returningToMyHours { exitSample() }
+                if earnedOffer {
+                    earnedOffer = false
+                    offerReady = true
+                }
             }) { active in
                 switch active {
                 case .shift(let shift, let review):
@@ -100,7 +109,7 @@ struct TimeDesk: View {
                 case .report:
                     ReportSheet(card: book, week: week, exitSample: leaveSampleSheet, save: commit)
                 case .trends:
-                    ProGate {
+                    ProGate(pitch: ProCatalog.trends) {
                         PayTrendsSheet(card: book, anchor: anchor, exitSample: leaveSampleSheet) { date in
                             anchor = date
                             panel = nil
@@ -161,7 +170,10 @@ struct TimeDesk: View {
                     }.accessibilityLabel("Pay rules and jobs")
                 }
                 if firstRun {
-                    FirstShift(price: $firstPrice, rules: card.rules, start: { begin(rate: $0) }, log: {
+                    FirstShift(price: $firstPrice, california: Binding(
+                        get: { card.rules.basis == .california },
+                        set: { card.rules.basis = $0 ? .california : .weekly }
+                    ), start: { begin(rate: $0) }, log: {
                         let draft = card.manualEntry(on: Civil.today, rate: Civil.rate(firstPrice) ?? 0)
                         panel = .shift(draft, review: nil)
                     }, explore: {
@@ -177,6 +189,7 @@ struct TimeDesk: View {
                 }
             }.padding(.horizontal, 18).padding(.bottom, 30)
         }.scrollIndicators(.hidden).scrollDismissesKeyboard(.interactively)
+            .proFirstOffer(ready: $offerReady, pitch: checkedSample ? nil : ProCatalog.firstShift)
     }
 
     @ViewBuilder private var weeklyDesk: some View {
@@ -202,7 +215,7 @@ struct TimeDesk: View {
                     Button("Exit sample", action: exitSample).bold()
                 }
                 if week.cents == 133_000, week.overtime == 300, book.receipts?.isEmpty != false {
-                    Text("Tap “Compare your payslip” below. Enter $1,260 gross to see the difference.")
+                    Text("Tap “Compare your payslip” below. Enter $1,260 gross to see what went wrong.")
                         .font(.caption)
                 }
             }.padding(12).background(Color.grass, in: RoundedRectangle(cornerRadius: 12))
@@ -217,7 +230,7 @@ struct TimeDesk: View {
                     .font(.caption).foregroundStyle(.secondary)
             }
             Button { panel = .report } label: {
-                GrossCheckLine(card: book, week: week)
+                GrossCheckLine(card: book, week: book.payPeriod(at: anchor))
             }.buttonStyle(.plain)
         }
     }
@@ -247,7 +260,7 @@ struct TimeDesk: View {
                 }
             }.background(.white, in: RoundedRectangle(cornerRadius: 18))
             Button { panel = .report } label: {
-                Label(book.isSample ? "View sample report" : "Sign and share this week",
+                Label(book.isSample ? "View sample report" : (book.rules.payWeeks == 2 ? "Sign and share this pay period" : "Sign and share this week"),
                       systemImage: book.isSample ? "doc.text" : "signature")
                     .font(.headline).frame(maxWidth: .infinity, minHeight: 48)
             }.buttonStyle(.bordered)
@@ -336,6 +349,7 @@ struct TimeDesk: View {
                     }.accessibilityLabel("Timer options")
                 }.foregroundStyle(Color.grass)
                 TimerReadout(card: card, timer: timer)
+                reminderMenu(timer)
                 HStack(spacing: 10) {
                     Button {
                         var updated = card
@@ -360,6 +374,37 @@ struct TimeDesk: View {
                 idleActions(shortcuts(at: context.date))
             }
         }
+    }
+
+    private func reminderMenu(_ timer: Running) -> some View {
+        let hours = card.rules.clockOutAfter
+        return Menu {
+            ForEach(ClockOutReminder.choices, id: \.self) { choice in
+                Button("\(choice) hours after clock-in") { remind(after: choice) }
+                    .disabled(timer.started.addingTimeInterval(Double(choice) * 3600) <= Date())
+            }
+            if hours != nil { Button("No reminder") { setReminder(nil) } }
+        } label: {
+            Label(hours.map { "Reminder \($0) h after clock-in" } ?? "Remind me to clock out",
+                  systemImage: hours == nil ? "bell" : "bell.fill")
+                .font(.footnote.bold()).frame(minHeight: 44)
+        }
+        .foregroundStyle(Color.grass)
+        .alert("Notifications are off", isPresented: $reminderDenied) { Button("OK") {} } message: {
+            Text("Allow notifications for ClockMark in the Settings app, then set the reminder again.")
+        }
+    }
+
+    private func remind(after hours: Int) {
+        Task { @MainActor in
+            if await ClockOutReminder.allowed() { setReminder(hours) } else { reminderDenied = true }
+        }
+    }
+
+    private func setReminder(_ hours: Int?) {
+        var updated = card
+        updated.rules.clockOutAfter = hours
+        if !commit(updated) { savingError = true }
     }
 
     private func shortcuts(at now: Date) -> ShiftShortcuts {
@@ -454,6 +499,10 @@ struct TimeDesk: View {
 
     private func exitSample() {
         returningToMyHours = false
+        if sample?.receipts?.isEmpty == false {
+            checkedSample = true
+            offerReady = true
+        }
         sample = nil
         anchor = Civil.today
     }
@@ -470,9 +519,13 @@ struct TimeDesk: View {
                 Shift(day: Civil.day(anchor, plus: -1), start: 480, end: 990, pause: 30, rate: warehouse.rate, job: warehouse.name)
             ], jobs: [warehouse, shop])
             if ProcessInfo.processInfo.arguments.contains("--preview-limit") {
-                card.rules.basis = .california
-                card.shifts[2].end = 1290
-                panel = .rules
+                // A two-week payslip that left out the overtime premium.
+                card = Timecard.example(at: Civil.day(anchor, plus: -7)).ownCopy()
+                card.shifts += Timecard.example(at: anchor).shifts
+                card.rules.payWeeks = 2
+                card.rules.periodStart = Civil.day(anchor, plus: -7)
+                card.recordGross(252_000, week: card.payPeriod(at: anchor), job: nil)
+                panel = .report
             }
             loaded = true
             return
@@ -489,6 +542,7 @@ struct TimeDesk: View {
     }
     private func commit(_ next: Timecard) -> Bool {
         if sample != nil { sample = next; return true }
+        let first = card.shifts.isEmpty
         #if DEBUG && targetEnvironment(simulator)
         if previewReturn { card = next; return true }
         #endif
@@ -497,7 +551,14 @@ struct TimeDesk: View {
             let addedWork = next.addsWork(to: card)
             card = next
             firstPrice = Civil.decimal(next.rules.rate)
-            if addedWork { ReviewMilestone.record() }
+            ClockOutReminder.sync(next)
+            if addedWork {
+                ReviewMilestone.record()
+                if first && next.shifts.count == 1 {
+                    checkedSample = false
+                    earnedOffer = true
+                }
+            }
             return true
         } catch { return false }
     }
@@ -552,12 +613,11 @@ private struct TimerReadout: View {
 
 private struct FirstShift: View {
     @Binding var price: String
-    let rules: Rules
+    @Binding var california: Bool
     let start: (Int) -> Void
     let log: () -> Void
     let explore: () -> Void
     @FocusState private var typing: Bool
-    @State private var hours = 8
     private var rate: Int? { Civil.rate(price) }
     private var invalid: Bool { !price.isEmpty && rate == nil }
 
@@ -586,24 +646,16 @@ private struct FirstShift: View {
                 if invalid {
                     Text("Enter $0.01 to $9,999.99 with up to two decimals.")
                         .font(.callout).foregroundStyle(Color.grass)
-                } else {
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text("PAY EXAMPLE").font(.caption2.bold()).tracking(1)
-                            .foregroundStyle(Color.grass)
-                        Stepper(value: $hours, in: 1...12) {
-                            Text(hours == 1 ? "1 paid hour" : "\(hours) paid hours")
-                                .font(.subheadline.bold())
-                        }.environment(\.colorScheme, .dark)
-                            .accessibilityHint("Change the example only.")
-                        if let rate {
-                            Text(Civil.money(rate * hours) + " gross")
-                                .font(.title2.monospacedDigit().bold()).foregroundStyle(Color.grass)
-                                .contentTransition(.numericText())
-                        }
-                        Text(rate == nil ? "Enter your rate to preview gross pay." : "Before overtime and deductions. No hours logged.")
-                            .font(.footnote).foregroundStyle(.white.opacity(0.85))
-                    }
                 }
+                Toggle(isOn: $california) {
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text("I work in California").font(.subheadline.bold())
+                        Text(california ? "Overtime after 8 h a day or 40 h a week. Double time after 12 h." :
+                                "Overtime after 40 h a week. You can change it later.")
+                            .font(.footnote).foregroundStyle(.white.opacity(0.85))
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                }.tint(Color.grass).environment(\.colorScheme, .dark)
                 Button {
                     guard let rate else { typing = true; return }
                     typing = false
@@ -614,8 +666,7 @@ private struct FirstShift: View {
                         .frame(maxWidth: .infinity, minHeight: 54)
                         .background(Color.grass, in: RoundedRectangle(cornerRadius: 15))
                 }.buttonStyle(.plain)
-                    .accessibilityHint(rate == nil ? "Enter a valid rate first." : "Starts the timer and saves your hourly rate.")
-                    .disabled(rate == nil).opacity(rate == nil ? 0.65 : 1)
+                    .accessibilityHint(rate == nil ? "Moves to the hourly rate." : "Starts the timer and saves your hourly rate.")
             }.padding(20).frame(maxWidth: .infinity, alignment: .leading)
                 .foregroundStyle(.white).background(Color.deck, in: RoundedRectangle(cornerRadius: 24))
 
@@ -637,14 +688,11 @@ private struct FirstShift: View {
                     .background(.white, in: RoundedRectangle(cornerRadius: 18))
             }.buttonStyle(.plain)
 
-            Text("Your rate carries over to new shifts. \(rules.description).")
-                .font(.footnote).foregroundStyle(.secondary)
-            Divider()
             Button {
                 typing = false
                 explore()
             } label: {
-                Label("Explore a sample week", systemImage: "chart.bar")
+                Label("Find the missing $70 in a sample payslip", systemImage: "doc.text.magnifyingglass")
                     .font(.subheadline.bold()).frame(maxWidth: .infinity, minHeight: 44)
             }
             Text("Sample shifts stay separate. Your hours stay on this device.")
@@ -662,7 +710,7 @@ private struct FirstShift: View {
     private var dial: some View {
         ZStack {
             Circle().stroke(Color.white.opacity(0.18), lineWidth: 6)
-            Circle().trim(from: 0, to: CGFloat(hours) / 12)
+            Circle().trim(from: 0, to: 8.0 / 12)
                 .stroke(Color.grass, style: StrokeStyle(lineWidth: 6, lineCap: .round))
                 .rotationEffect(.degrees(-90))
             ForEach(0..<12, id: \.self) { mark in
@@ -670,7 +718,7 @@ private struct FirstShift: View {
                     .offset(y: -21).rotationEffect(.degrees(Double(mark) * 30))
             }
             Capsule().frame(width: 3, height: 17).offset(y: -8)
-                .rotationEffect(.degrees(Double(hours) * 30))
+                .rotationEffect(.degrees(240))
             Circle().fill(Color.grass).frame(width: 7, height: 7)
         }.frame(width: 62, height: 62).padding(3).accessibilityHidden(true)
     }

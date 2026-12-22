@@ -8,7 +8,7 @@ ClockMark turns shift records into weekly gross pay estimates. Track breaks, ove
 
 ## Log your first shift
 
-1. Enter **Your hourly rate** in USD. Adjust the hours in the pay example to preview gross pay without logging time.
+1. Enter **Your hourly rate** in USD.
 2. Tap **Clock in now** to start the timer. Use **Break** and **Resume** for unpaid time, then **Stop & review**.
 3. Check your times and break minutes, then tap **Save**. For a shift you already worked, choose **Log a finished shift** instead and enter both times.
 
@@ -21,6 +21,10 @@ Already finished the same hours today? Tap **Copy hours to** and check the date,
 **Sign and share this week** opens the report for your saved hours. Tracking, overtime rules, payslip comparisons and report previews are free. Sharing the PDF or CSV needs Pro. Estimates use your rules and exclude payroll deductions. Records stay on the device.
 
 **Payslip check.** Enter the gross amount from a payslip in the report. ClockMark compares it with your hours and tests single causes: no overtime premium, a missing shift, a deducted break, another overtime rule or hours averaged over two weeks. A cause appears only if it lands within USD 1 of the payslip. In **Pay rules and jobs**, set **Payslip covers** to two weeks for biweekly pay. Overtime still counts week by week. Pay trends compares one-week payslips only.
+
+**First visit.** Enter an hourly rate and turn on **I work in California** if it applies. The Pro offer appears once, after the first saved shift or a checked sample payslip, and closes with **Continue free**.
+
+**Clock-out reminder.** While the timer runs, tap **Remind me to clock out** and pick 4 to 12 hours. It is a local notification and the choice carries over to the next shift.
 
 **Backup.** Save a JSON file from **Pay rules and jobs** and restore it on another phone. Restoring replaces the hours on that phone after a confirmation.
 

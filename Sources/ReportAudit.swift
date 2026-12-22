@@ -318,7 +318,7 @@ private struct TimesheetPreview: View {
                             .font(.headline).frame(maxWidth: .infinity, minHeight: 37)
                     }
                     .buttonStyle(.borderedProminent).padding()
-                    .sheet(isPresented: $paywall) { ProPaywall() }
+                    .sheet(isPresented: $paywall) { ProPaywall(pitch: ProCatalog.sharing) }
                 }
             }
             .navigationTitle("Report preview")

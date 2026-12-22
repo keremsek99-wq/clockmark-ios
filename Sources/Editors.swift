@@ -227,6 +227,7 @@ struct Preferences: View {
     @State private var price: String
     @State private var jobTitle = ""
     @State private var jobPrice = ""
+    @State private var advanced: Bool
     @State private var error = false
     @FocusState private var typing: Bool
 
@@ -236,6 +237,9 @@ struct Preferences: View {
         initialWeek = card.week(at: anchor)
         saved = card
         _card = State(initialValue: card)
+        // Open the extra options only when one of them is in use.
+        _advanced = State(initialValue: card.rules.doubleTime || card.rules.shiftRateOvertime == true
+                          || card.rules.separateJobs == true)
         _price = State(initialValue: initialRate ?? Civil.decimal(card.rules.rate))
     }
     private var cleanName: String { jobTitle.trimmingCharacters(in: .whitespacesAndNewlines) }
@@ -294,28 +298,32 @@ struct Preferences: View {
                         Stepper("After \(card.rules.perDay) h per day", value: $card.rules.perDay, in: 1...24)
                     }
                     if card.rules.basis == .california {
-                        Label("1.5× after 8 h a day or 40 h a week", systemImage: "clock").font(.subheadline)
-                        Label("2× after 12 h a day", systemImage: "clock.badge.exclamationmark").font(.subheadline)
-                        Label("7th day worked in a week: 1.5×, then 2× after 8 h", systemImage: "calendar").font(.subheadline)
-                    } else if card.rules.basis != .none {
-                        Picker("Multiplier", selection: $card.rules.doubleTime) {
-                            Text("1.5×").tag(false)
-                            Text("2×").tag(true)
-                        }
+                        Text("1.5× after 8 h a day or 40 h a week. 2× after 12 h a day. The 7th day worked in a week pays 1.5×, then 2× after 8 h.")
+                            .font(.subheadline).foregroundStyle(.secondary)
                     }
                     if card.rules.basis != .none {
-                        Picker("Shifts at different rates", selection: Binding(
-                            get: { card.rules.shiftRateOvertime == true },
-                            set: { card.rules.shiftRateOvertime = $0 ? true : nil })) {
-                            Text("Weighted average").tag(false)
-                            Text("Rate of that shift").tag(true)
+                        DisclosureGroup("More overtime options", isExpanded: $advanced) {
+                            if card.rules.basis != .california {
+                                Picker("Multiplier", selection: $card.rules.doubleTime) {
+                                    Text("1.5×").tag(false)
+                                    Text("2×").tag(true)
+                                }
+                            }
+                            Picker("Shifts at different rates", selection: Binding(
+                                get: { card.rules.shiftRateOvertime == true },
+                                set: { card.rules.shiftRateOvertime = $0 ? true : nil })) {
+                                Text("Weighted average").tag(false)
+                                Text("Rate of that shift").tag(true)
+                            }
+                            Toggle("Separate threshold per job", isOn: Binding(
+                                get: { card.rules.separateJobs == true }, set: { card.rules.separateJobs = $0 }))
+                            Text("The weighted average is the usual US method for overtime at two or more rates. Pick the shift rate only if you agreed to it with your employer.")
+                                .font(.footnote).foregroundStyle(.secondary)
                         }
-                        Toggle("Separate threshold per job", isOn: Binding(
-                            get: { card.rules.separateJobs == true }, set: { card.rules.separateJobs = $0 }))
                     }
                     PayRulePreview(initial: initialWeek, projected: card.week(at: anchor))
                 } header: { Text("Pay period and overtime") } footer: {
-                    Text("Changes recalculate all weeks. The weighted average is the usual US method for overtime at two or more rates. Pick the shift rate only if you agreed to it with your employer. CA is the standard California rule for hourly workers. Industry and union schedules can differ. Separate thresholds group saved job names, ignoring case and extra spaces. Overnight hours count on the start date.")
+                    Text("Changes recalculate all weeks. CA is the standard California rule for hourly workers. Industry and union schedules can differ. Overnight hours count on the start date.")
                 }
                 Section {
                     Toggle("Suggest a break at clock-out", isOn: Binding(

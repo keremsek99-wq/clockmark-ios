@@ -114,7 +114,7 @@ struct PayReasonList: View {
             Button { paywall = true } label: {
                 Label(reasons.count == 1 ? "1 possible reason found · Pro" : "\(reasons.count) possible reasons found · Pro",
                       systemImage: "lightbulb.fill").font(.subheadline.bold())
-            }.sheet(isPresented: $paywall) { ProPaywall() }
+            }.sheet(isPresented: $paywall) { ProPaywall(pitch: ProCatalog.gap(reasons.count)) }
         }
     }
 }

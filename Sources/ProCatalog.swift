@@ -20,6 +20,18 @@ enum ProCatalog {
     static let spanishData = data
     static let privacyURL = "https://keremsek99-wq.github.io/privacy/clockmark.html"
     static let ink = Color.deck
+
+    static let firstShift = ProPitch(headline: "Ready for payday.",
+                                     lead: "Your first shift is saved. When your payslip arrives, Pro helps you find out why the amount is off.")
+    static let sharing = ProPitch(headline: "Send this timesheet.",
+                                  lead: "Pro shares your report as a PDF or CSV, with your signature if you add one.")
+    static let trends = ProPitch(headline: "Compare your weeks.",
+                                 lead: "Pro shows hours and pay across 4, 8 or 12 weeks, for every job.")
+    static func gap(_ count: Int) -> ProPitch {
+        ProPitch(headline: "See why your pay is off.",
+                 lead: count == 1 ? "Your hours point to 1 possible reason. Pro shows it with the amount." :
+                    "Your hours point to \(count) possible reasons. Pro shows each one with the amount.")
+    }
     static let accent = Color.grass
 }
 

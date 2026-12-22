@@ -92,6 +92,7 @@ struct Rules: Codable, Equatable {
     var periodStart: Date? = nil
     var breakAfterHours: Int? = nil
     var suggestedMinutes: Int? = nil
+    var clockOutAfter: Int? = nil
 
     var threshold: Int {
         switch basis {
@@ -442,7 +443,7 @@ enum LocalCard {
     static func decode(_ data: Data) throws -> Timecard {
         let card = try JSONDecoder().decode(Timecard.self, from: data)
         guard !card.isSample, (1...168).contains(card.rules.perWeek), (1...24).contains(card.rules.perDay),
-              (1...999_999).contains(card.rules.rate),
+              (1...999_999).contains(card.rules.rate), (1...23).contains(card.rules.clockOutAfter ?? 8),
               (card.receipts ?? []).allSatisfy({ PayReceipt.range.contains($0.cents) }),
               card.shifts.allSatisfy({ $0.problem(in: []) == nil }) else {
             throw CocoaError(.fileReadCorruptFile)

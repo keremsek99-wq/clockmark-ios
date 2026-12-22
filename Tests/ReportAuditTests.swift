@@ -45,7 +45,7 @@ final class ReportAuditTests: XCTestCase {
         XCTAssertEqual(report.week.unpaid, 30)
         XCTAssertEqual(report.delta, -2200)
         let csv = TimesheetExport.csv(report)
-        XCTAssertTrue(csv.contains("TOTAL,,,,,,30,540,240,300,,322.00"))
+        XCTAssertTrue(csv.contains("TOTAL,,,,,,30,540,240,300,0,,322.00"))
         XCTAssertTrue(csv.hasSuffix(",300.00,-22.00\r\n"))
         XCTAssertFalse(csv.contains("Warehouse A"))
         XCTAssertFalse(csv.contains("999.99"))

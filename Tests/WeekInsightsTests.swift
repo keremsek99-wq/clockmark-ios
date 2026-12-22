@@ -63,7 +63,7 @@ final class WeekInsightsTests: XCTestCase {
         let card = Timecard.example(at: monday)
         var last = card.shifts[4]
         last.rate = 4000
-        XCTAssertEqual(card.estimate(last)?.cents, 46000)
+        XCTAssertEqual(card.estimate(last)?.cents, 43600)
         last.id = UUID()
         XCTAssertNil(card.estimate(last))
         XCTAssertEqual(card.week(at: monday).cents, 133000)

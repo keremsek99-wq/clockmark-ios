@@ -48,7 +48,7 @@ final class PayAuditTests: XCTestCase {
         let week = card.week(at: monday)
         XCTAssertEqual(week.jobs, ["Shop A", "B"])
         XCTAssertEqual(week.rows.map(\.overtime), [0, 0, 60, 0, 0])
-        XCTAssertEqual(week.rows[2].cents, 12_000)
+        XCTAssertEqual(week.rows[2].cents, 10_655) // $90 plus one hour at the job's $16.55 average
         XCTAssertEqual(week.filtered(job: " sHop   a").paid, 660)
         XCTAssertEqual(week.filtered(job: "B").overtime, 0)
     }

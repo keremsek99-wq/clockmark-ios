@@ -41,7 +41,8 @@ struct ReportSheet: View {
                 } header: {
                     Text(week.title)
                 } footer: {
-                    Text(week.rules.description + (job == nil ? "" : " · Assigned overtime stays with each shift."))
+                    Text(week.rules.description + (week.mixedRates && week.overtime > 0 && week.rules.shiftRateOvertime != true ?
+                                                   " · Overtime uses the weighted average of your rates" : "") + (job == nil ? "" : " · Assigned overtime stays with each shift."))
                 }
                 payCheck(current)
                 if week.isSample {
@@ -157,6 +158,9 @@ private struct ReportTotals: View {
             GridRow {
                 stat("Regular", Civil.duration(week.regular))
                 stat("Overtime", Civil.duration(week.overtime))
+            }
+            if week.double > 0 {
+                GridRow { stat("Double time · Included in overtime", Civil.duration(week.double)).gridCellColumns(2) }
             }
         }
     }
@@ -278,7 +282,9 @@ private struct ReportSignature: View {
 private struct TimesheetPreview: View {
     let item: PreparedTimesheet
     @Environment(\.dismiss) private var dismiss
+    @EnvironmentObject private var store: ProAccess
     @State private var showCSV = false
+    @State private var paywall = false
     var body: some View {
         NavigationStack {
             VStack(spacing: 0) {
@@ -296,11 +302,20 @@ private struct TimesheetPreview: View {
                 } else {
                     PDFSurface(bytes: item.pdfData)
                 }
-                ShareLink(item: showCSV ? item.files[1] : item.files[0]) {
-                    Label(showCSV ? "Share CSV" : "Share PDF", systemImage: "square.and.arrow.up")
-                        .font(.headline).frame(maxWidth: .infinity, minHeight: 37)
+                if store.rights.unlocked {
+                    ShareLink(item: showCSV ? item.files[1] : item.files[0]) {
+                        Label(showCSV ? "Share CSV" : "Share PDF", systemImage: "square.and.arrow.up")
+                            .font(.headline).frame(maxWidth: .infinity, minHeight: 37)
+                    }
+                    .buttonStyle(.borderedProminent).padding()
+                } else {
+                    Button { paywall = true } label: {
+                        Label(showCSV ? "Share CSV · Pro" : "Share PDF · Pro", systemImage: "square.and.arrow.up")
+                            .font(.headline).frame(maxWidth: .infinity, minHeight: 37)
+                    }
+                    .buttonStyle(.borderedProminent).padding()
+                    .sheet(isPresented: $paywall) { ProPaywall() }
                 }
-                .buttonStyle(.borderedProminent).padding()
             }
             .navigationTitle("Report preview")
             .navigationBarTitleDisplayMode(.inline)

@@ -153,7 +153,7 @@ final class RepeatShiftsTests: XCTestCase {
         XCTAssertEqual(plan.paid, 2400)
         XCTAssertEqual(plan.week.paid, 2880)
         XCTAssertEqual(plan.week.rows.last?.overtime, 480)
-        XCTAssertEqual(plan.week.cents, 148000)
+        XCTAssertEqual(plan.week.cents, 143000)
         XCTAssertEqual(plan.result.week(at: monday).cents, plan.week.cents)
         XCTAssertEqual(card.shifts, [saturday])
     }

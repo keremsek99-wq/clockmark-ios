@@ -55,7 +55,7 @@ struct TimeDesk: View {
     private var firstRun: Bool { sample == nil && card.needsFirstShift }
 
     #if DEBUG && targetEnvironment(simulator)
-    private var previewReturn: Bool { ProcessInfo.processInfo.arguments.contains("--preview-return") }
+    private var previewReturn: Bool { ProcessInfo.processInfo.arguments.contains { $0 == "--preview-return" || $0 == "--preview-limit" } }
     private var previewDay: Date {
         Civil.calendar.date(from: DateComponents(year: 2026, month: 12, day: 17))!
     }
@@ -469,6 +469,11 @@ struct TimeDesk: View {
                 Shift(day: Civil.day(anchor, plus: -2), start: 510, end: 960, pause: 30, rate: warehouse.rate, job: warehouse.name),
                 Shift(day: Civil.day(anchor, plus: -1), start: 480, end: 990, pause: 30, rate: warehouse.rate, job: warehouse.name)
             ], jobs: [warehouse, shop])
+            if ProcessInfo.processInfo.arguments.contains("--preview-limit") {
+                card.rules.basis = .california
+                card.shifts[2].end = 1290
+                panel = .rules
+            }
             loaded = true
             return
         }

@@ -34,7 +34,71 @@ final class TimecardTests: XCTestCase {
         card.shifts = [late, nextDay, early]
         let week = card.week(at: monday)
         XCTAssertEqual(week.rows.map(\.overtime), [0, 120, 0])
-        XCTAssertEqual(week.cents, 21600)
+        // $192 straight time over 12 hours is a $16 regular rate. Two hours add $8 each.
+        XCTAssertEqual(week.cents, 20800)
+        card.rules.shiftRateOvertime = true
+        XCTAssertEqual(card.week(at: monday).cents, 21600)
+    }
+
+    private func days(_ hours: [Int], rate: Int = 2500) -> [Shift] {
+        hours.enumerated().map { index, value in
+            Shift(day: Civil.day(monday, plus: index), start: 360, end: 360 + value * 60, pause: 0, rate: rate)
+        }
+    }
+
+    func testWeightedAverageDoesNotDependOnShiftOrder() {
+        let long = days([10, 10, 10, 10], rate: 2000)
+        var last = days([10], rate: 3000)[0]
+        last.day = Civil.day(monday, plus: 4)
+        var card = Timecard(shifts: long + [last])
+        // $1,100 straight time / 50 h = $22. Ten overtime hours add $11 each.
+        XCTAssertEqual(card.week(at: monday).cents, 121_000)
+        XCTAssertTrue(card.week(at: monday).mixedRates)
+        card.rules.shiftRateOvertime = true
+        XCTAssertEqual(card.week(at: monday).cents, 125_000)
+        card.rules.shiftRateOvertime = nil
+        var first = last
+        first.day = Civil.day(monday, plus: -1)
+        card.shifts = long + [first]
+        card.rules.sunday = true
+        XCTAssertEqual(card.week(at: monday).cents, 121_000)
+    }
+
+    func testCaliforniaCombinesDailyAndWeeklyWithoutCountingHoursTwice() {
+        var card = Timecard(shifts: days([9, 9, 9, 9, 9, 9]))
+        card.rules.basis = .california
+        var week = card.week(at: monday)
+        XCTAssertEqual(week.regular, 40 * 60)
+        XCTAssertEqual(week.overtime, 14 * 60)
+        XCTAssertEqual(week.double, 0)
+        XCTAssertEqual(week.cents, 152_500)
+        card.rules.basis = .daily
+        XCTAssertEqual(card.week(at: monday).cents, 142_500)
+        card.rules.basis = .california
+        card.shifts = days([10, 10, 10, 10])
+        XCTAssertEqual(card.week(at: monday).overtime, 8 * 60)
+        card.shifts = days([13])
+        week = card.week(at: monday)
+        XCTAssertEqual(week.overtime, 5 * 60)
+        XCTAssertEqual(week.double, 60)
+        XCTAssertEqual(week.cents, 40_000)
+        XCTAssertFalse(week.rules.description.isEmpty)
+    }
+
+    func testCaliforniaSeventhDayAndSplitShifts() {
+        var card = Timecard(shifts: days([4, 4, 4, 4, 4, 4, 9], rate: 2000))
+        card.rules.basis = .california
+        var week = card.week(at: monday)
+        XCTAssertEqual(week.regular, 24 * 60)
+        XCTAssertEqual(week.overtime, 9 * 60)
+        XCTAssertEqual(week.double, 60)
+        XCTAssertEqual(week.cents, 48_000 + 24_000 + 4_000)
+        card.shifts = [Shift(day: monday, start: 0, end: 420, pause: 0, rate: 2000),
+                       Shift(day: monday, start: 480, end: 840, pause: 0, rate: 2000)]
+        week = card.week(at: monday)
+        XCTAssertEqual(week.rows.map(\.regular), [420, 60])
+        XCTAssertEqual(week.rows.map(\.double), [0, 60])
+        XCTAssertEqual(week.overtime, 300)
     }
 
     func testOvernightAndValidation() {
@@ -282,7 +346,7 @@ final class TimecardTests: XCTestCase {
         let csv = TimesheetExport.csv(Timecard(shifts: [shift]).week(at: monday))
         XCTAssertTrue(csv.contains("\"'=X,\"\"a\"\"\""))
         XCTAssertTrue(csv.contains("2026-12-21,22:00,2026-12-22,06:00"))
-        XCTAssertTrue(csv.contains("TOTAL,,,,,,0,480,480,0,,100.00"))
+        XCTAssertTrue(csv.contains("TOTAL,,,,,,0,480,480,0,0,,100.00"))
     }
 
     @MainActor func testMultiPagePDF() throws {

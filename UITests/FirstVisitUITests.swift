@@ -136,10 +136,12 @@ final class FirstVisitUITests: XCTestCase {
         let file = app.descendants(matching: .any)
             .matching(NSPredicate(format: "label BEGINSWITH 'ClockMark-Backup'")).firstMatch
         // Files opens on Recents. A new file sits under Browse, On My iPhone.
-        if !file.waitForExistence(timeout: 4) {
-            let browse = app.tabBars.buttons["Browse"].firstMatch
-            if browse.exists { browse.tap() }
-            if !file.waitForExistence(timeout: 4) { openPhoneFolder() }
+        let browse = wait(app.tabBars.buttons["Browse"].firstMatch, "Files tabs", 25)
+        for _ in 0..<3 where !file.exists {
+            if browse.exists && !browse.isSelected {
+                browse.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+            }
+            if !file.waitForExistence(timeout: 5) { openPhoneFolder() }
         }
         wait(file, "backup in Files", 20)
         capture("files")

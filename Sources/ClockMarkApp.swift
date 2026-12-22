@@ -202,7 +202,7 @@ struct TimeDesk: View {
                     Button("Exit sample", action: exitSample).bold()
                 }
                 if week.cents == 133_000, week.overtime == 300, book.receipts?.isEmpty != false {
-                    Text("Tap “Compare your payslip” below. Enter $1,260 gross to see the difference.")
+                    Text("Tap “Compare your payslip” below. Enter $1,260 gross to see what went wrong.")
                         .font(.caption)
                 }
             }.padding(12).background(Color.grass, in: RoundedRectangle(cornerRadius: 12))
@@ -217,7 +217,7 @@ struct TimeDesk: View {
                     .font(.caption).foregroundStyle(.secondary)
             }
             Button { panel = .report } label: {
-                GrossCheckLine(card: book, week: week)
+                GrossCheckLine(card: book, week: book.payPeriod(at: anchor))
             }.buttonStyle(.plain)
         }
     }
@@ -247,7 +247,7 @@ struct TimeDesk: View {
                 }
             }.background(.white, in: RoundedRectangle(cornerRadius: 18))
             Button { panel = .report } label: {
-                Label(book.isSample ? "View sample report" : "Sign and share this week",
+                Label(book.isSample ? "View sample report" : (book.rules.payWeeks == 2 ? "Sign and share this pay period" : "Sign and share this week"),
                       systemImage: book.isSample ? "doc.text" : "signature")
                     .font(.headline).frame(maxWidth: .infinity, minHeight: 48)
             }.buttonStyle(.bordered)
@@ -470,9 +470,13 @@ struct TimeDesk: View {
                 Shift(day: Civil.day(anchor, plus: -1), start: 480, end: 990, pause: 30, rate: warehouse.rate, job: warehouse.name)
             ], jobs: [warehouse, shop])
             if ProcessInfo.processInfo.arguments.contains("--preview-limit") {
-                card.rules.basis = .california
-                card.shifts[2].end = 1290
-                panel = .rules
+                // A two-week payslip that left out the overtime premium.
+                card = Timecard.example(at: Civil.day(anchor, plus: -7)).ownCopy()
+                card.shifts += Timecard.example(at: anchor).shifts
+                card.rules.payWeeks = 2
+                card.rules.periodStart = Civil.day(anchor, plus: -7)
+                card.recordGross(252_000, week: card.payPeriod(at: anchor), job: nil)
+                panel = .report
             }
             loaded = true
             return
@@ -644,7 +648,7 @@ private struct FirstShift: View {
                 typing = false
                 explore()
             } label: {
-                Label("Explore a sample week", systemImage: "chart.bar")
+                Label("Find the missing $70 in a sample payslip", systemImage: "doc.text.magnifyingglass")
                     .font(.subheadline.bold()).frame(maxWidth: .infinity, minHeight: 44)
             }
             Text("Sample shifts stay separate. Your hours stay on this device.")

@@ -30,8 +30,8 @@ enum Civil {
         f.dateFormat = format
         return f.string(from: date)
     }
-    static func weekLabel(_ day: Date) -> String {
-        let last = Civil.day(day, plus: 6)
+    static func weekLabel(_ day: Date, weeks: Int = 1) -> String {
+        let last = Civil.day(day, plus: 7 * weeks - 1)
         let format = calendar.isDate(day, equalTo: last, toGranularity: .year) ? "MMM d" : "MMM d, yyyy"
         return label(day, format) + " – " + label(last, "MMM d, yyyy")
     }
@@ -87,6 +87,9 @@ struct Rules: Codable, Equatable {
     var separateJobs: Bool? = nil
     // Off uses the weekly weighted average when shifts have different rates.
     var shiftRateOvertime: Bool? = nil
+    // Payslips cover one week unless this is 2. Overtime always stays weekly.
+    var payWeeks: Int? = nil
+    var periodStart: Date? = nil
     var breakAfterHours: Int? = nil
     var suggestedMinutes: Int? = nil
 
@@ -321,6 +324,18 @@ struct Timecard: Codable {
         return Week(first: start, rules: rules, rows: rows, isSample: isSample)
     }
 
+    /// The payslip period that contains a day. Two weekly results are joined
+    /// after pricing, so hours never average across weeks.
+    func payPeriod(at day: Date) -> Week {
+        let start = Civil.start(day, sunday: rules.sunday)
+        guard rules.payWeeks == 2 else { return week(at: start) }
+        let origin = Civil.start(rules.periodStart ?? start, sunday: rules.sunday)
+        let distance = Int((start.timeIntervalSince(origin) / 604_800).rounded())
+        let first = distance.isMultiple(of: 2) ? start : Civil.day(start, plus: -7)
+        let rows = week(at: first).rows + week(at: Civil.day(first, plus: 7)).rows
+        return Week(first: first, rules: rules, rows: rows, isSample: isSample, weeks: 2)
+    }
+
     private func payGroup(_ shift: Shift) -> String {
         rules.separateJobs == true ? Job.key(shift.job) : ""
     }
@@ -363,6 +378,11 @@ struct Timecard: Codable {
         }
     }
 
+    #if DEBUG
+    /// Example hours as a regular card, for simulator screens and tests.
+    func ownCopy() -> Timecard { Timecard(rules: rules, shifts: shifts, jobs: jobs) }
+    #endif
+
     static func example(at date: Date) -> Timecard {
         var example = Timecard()
         example.sampleOnly = true
@@ -394,6 +414,7 @@ struct Week {
     let rules: Rules
     let rows: [Earning]
     let isSample: Bool
+    var weeks = 1
     var regular: Int { rows.reduce(0) { $0 + $1.regular } }
     var overtime: Int { rows.reduce(0) { $0 + $1.overtime } }
     var double: Int { rows.reduce(0) { $0 + $1.double } }
@@ -401,7 +422,7 @@ struct Week {
     var paid: Int { regular + overtime }
     var cents: Int { rows.reduce(0) { $0 + $1.cents } }
     var unpaid: Int { rows.reduce(0) { $0 + $1.shift.pause } }
-    var title: String { Civil.weekLabel(first) }
+    var title: String { Civil.weekLabel(first, weeks: weeks) }
 }
 
 enum LocalCard {
@@ -414,8 +435,13 @@ enum LocalCard {
     static func read() throws -> Timecard {
         let url = try file()
         if !FileManager.default.fileExists(atPath: url.path) { return Timecard() }
-        let card = try JSONDecoder().decode(Timecard.self, from: Data(contentsOf: url))
-        guard (1...168).contains(card.rules.perWeek), (1...24).contains(card.rules.perDay),
+        return try decode(Data(contentsOf: url))
+    }
+
+    /// The same checks protect the saved file and a backup chosen by the person.
+    static func decode(_ data: Data) throws -> Timecard {
+        let card = try JSONDecoder().decode(Timecard.self, from: data)
+        guard !card.isSample, (1...168).contains(card.rules.perWeek), (1...24).contains(card.rules.perDay),
               (1...999_999).contains(card.rules.rate),
               (card.receipts ?? []).allSatisfy({ PayReceipt.range.contains($0.cents) }),
               card.shifts.allSatisfy({ $0.problem(in: []) == nil }) else {

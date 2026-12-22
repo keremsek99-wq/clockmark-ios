@@ -22,7 +22,7 @@ extension Week {
         guard let job else { return self }
         let key = Job.key(job)
         return Week(first: first, rules: rules, rows: rows.filter { Job.key($0.shift.job) == key },
-                    isSample: isSample)
+                    isSample: isSample, weeks: weeks)
     }
 }
 
@@ -36,6 +36,7 @@ struct PayReceipt: Codable, Equatable {
     let expectedOvertime: Int
     let expectedBreaks: Int
     private let shiftIDs: [UUID]?
+    private let weeks: Int? // nil for the one-week payslips saved before 0.8
 
     fileprivate init(cents: Int, week: Week, job: String?) {
         let billed = week.filtered(job: job)
@@ -47,10 +48,11 @@ struct PayReceipt: Codable, Equatable {
         expectedOvertime = billed.overtime
         expectedBreaks = billed.unpaid
         shiftIDs = billed.rows.map { $0.id }
+        weeks = week.weeks == 1 ? nil : week.weeks
     }
 
-    fileprivate func matches(first: Date, job: String?) -> Bool {
-        self.first == first && self.job == job
+    fileprivate func matches(first: Date, job: String?, weeks: Int) -> Bool {
+        self.first == first && self.job == job && (self.weeks ?? 1) == weeks
     }
 
     func isStale(week: Week, job: String?) -> Bool {
@@ -62,7 +64,7 @@ extension Timecard {
     func receipt(week: Week, job: String?) -> PayReceipt? {
         let first = Civil.day(week.first)
         let key = job.map(Job.key)
-        return receipts?.first { $0.matches(first: first, job: key) }
+        return receipts?.first { $0.matches(first: first, job: key, weeks: week.weeks) }
     }
 
     /// Re-entering a gross amount explicitly confirms the current estimate.
@@ -72,7 +74,7 @@ extension Timecard {
         let first = Civil.day(week.first)
         let key = job.map(Job.key)
         var list = receipts ?? []
-        list.removeAll { $0.matches(first: first, job: key) }
+        list.removeAll { $0.matches(first: first, job: key, weeks: week.weeks) }
         if let cents { list.append(PayReceipt(cents: cents, week: week, job: job)) }
         receipts = list.isEmpty ? nil : list
     }

@@ -116,7 +116,7 @@ enum TimesheetExport {
             for page in 0..<pages {
                 context.beginPage()
                 bar(0, 0, 612, 92, ink)
-                text("CLOCKMARK    /    WEEKLY TIMESHEET", 34, 19, 370, 10, true, lime)
+                text("CLOCKMARK    /    " + (week.weeks == 2 ? "TWO-WEEK TIMESHEET" : "WEEKLY TIMESHEET"), 34, 19, 370, 10, true, lime)
                 text(week.title, 34, 43, 540, 22, true, .white)
                 text("PAGE  \(page + 1) / \(pages)", 433, 19, 145, 10, true, .white, right: true)
                 text(week.rules.worker.isEmpty ? "Personal record" : week.rules.worker, 34, 103, 544, 12, true)

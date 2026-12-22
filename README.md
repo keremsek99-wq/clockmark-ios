@@ -2,7 +2,7 @@
 
 [![iOS tests](https://github.com/keremsek99-wq/clockmark-ios/actions/workflows/ios-check.yml/badge.svg)](https://github.com/keremsek99-wq/clockmark-ios/actions/workflows/ios-check.yml)
 
-SwiftUI · iPhone · iOS 17+ · 0.7.0 (7)
+SwiftUI · iPhone · iOS 17+ · 0.8.0 (8)
 
 ClockMark turns shift records into weekly gross pay estimates. Track breaks, overnight shifts and different job rates with the timer or enter shifts manually.
 
@@ -20,15 +20,19 @@ Already finished the same hours today? Tap **Copy hours to** and check the date,
 
 **Sign and share this week** opens the report for your saved hours. Tracking, overtime rules, payslip comparisons and report previews are free. Sharing the PDF or CSV needs Pro. Estimates use your rules and exclude payroll deductions. Records stay on the device.
 
+**Payslip check.** Enter the gross amount from a payslip in the report. ClockMark compares it with your hours and tests single causes: no overtime premium, a missing shift, a deducted break, another overtime rule or hours averaged over two weeks. A cause appears only if it lands within USD 1 of the payslip. In **Pay rules and jobs**, set **Payslip covers** to two weeks for biweekly pay. Overtime still counts week by week. Pay trends compares one-week payslips only.
+
+**Backup.** Save a JSON file from **Pay rules and jobs** and restore it on another phone. Restoring replaces the hours on that phone after a confirmation.
+
 **Overtime rules.** Choose weekly, daily or **CA**. The CA rule combines 8 hours a day, 40 hours a week, double time after 12 hours and the seventh-day rule. If shifts in a week have different rates, overtime uses the weighted average of those rates ([29 CFR 778.115](https://www.law.cornell.edu/cfr/text/29/778.115)). Pick **Rate of that shift** in **Pay rules and jobs** if you agreed to that with your employer.
 
-**Sample week.** Before logging your own shifts, choose **Explore a sample week → Compare your payslip → Enter gross**. Leave **All jobs** selected, enter `1260` and tap **Save**. The entered amount is USD 70 below the estimated gross of USD 1,330. Sample changes clear on exit. Signing and exporting require your own hours.
+**Sample week.** Before logging your own shifts, choose **Find the missing $70 in a sample payslip → Compare your payslip → Enter gross**. Leave **All jobs** selected, enter `1260` and tap **Save**. The entered amount is USD 70 below the estimated gross of USD 1,330. Sample changes clear on exit. Signing and exporting require your own hours.
 
-## Try Pay trends
+## Try the Pro example
 
-Tap the info icon to open **Privacy & purchases → Preview Pay trends**. Switch between **Show hours** and **Show estimated pay** on the free four-week example. Tap **Continue free** to leave it.
+Tap the info icon to open **Privacy & purchases → See what Pro includes**. Tap **Show the math** on the free payslip example. Tap **Continue free** to leave it.
 
-A one-time Pro purchase (USD 14.99) shares signed weekly PDF and CSV timesheets and unlocks comparisons across 4, 8 or 12 weeks, job filters and a summary CSV. The weekly log also shows **Pay trends** once two weeks have entries in the last 12 weeks.
+A one-time Pro purchase (USD 14.99) explains a payslip difference, shares signed weekly PDF and CSV timesheets and unlocks comparisons across 4, 8 or 12 weeks, job filters and a summary CSV. The weekly log also shows **Pay trends** once two weeks have entries in the last 12 weeks.
 
 A pending approval stays visible when you close and reopen the offer during the session. If a request was declined, the recheck only looks for existing access. It does not initiate another purchase.
 

@@ -221,6 +221,7 @@ struct Preferences: View {
     let save: (Timecard) -> Bool
     private let anchor: Date
     private let initialWeek: Week
+    private let saved: Timecard
     @Environment(\.dismiss) private var dismiss
     @State private var card: Timecard
     @State private var price: String
@@ -233,6 +234,7 @@ struct Preferences: View {
         self.save = save
         self.anchor = anchor
         initialWeek = card.week(at: anchor)
+        saved = card
         _card = State(initialValue: card)
         _price = State(initialValue: initialRate ?? Civil.decimal(card.rules.rate))
     }
@@ -267,6 +269,22 @@ struct Preferences: View {
                         Text("Monday").tag(false)
                         Text("Sunday").tag(true)
                     }
+                    Picker("Payslip covers", selection: Binding(
+                        get: { card.rules.payWeeks == 2 },
+                        set: { twoWeeks in
+                            card.rules.payWeeks = twoWeeks ? 2 : nil
+                            card.rules.periodStart = twoWeeks ? Civil.start(anchor, sunday: card.rules.sunday) : nil
+                        })) {
+                        Text("1 week").tag(false)
+                        Text("2 weeks").tag(true)
+                    }
+                    if card.rules.payWeeks == 2 {
+                        let current = card.payPeriod(at: anchor)
+                        LabeledContent("Pay period", value: current.title).font(.subheadline)
+                        Button("Shift by one week") {
+                            card.rules.periodStart = Civil.day(current.first, plus: 7)
+                        }
+                    }
                     Picker("Overtime", selection: $card.rules.basis) {
                         ForEach(Overtime.allCases, id: \.self) { basis in Text(basis.rawValue).tag(basis) }
                     }.pickerStyle(.segmented)
@@ -296,7 +314,7 @@ struct Preferences: View {
                             get: { card.rules.separateJobs == true }, set: { card.rules.separateJobs = $0 }))
                     }
                     PayRulePreview(initial: initialWeek, projected: card.week(at: anchor))
-                } header: { Text("Overtime rules") } footer: {
+                } header: { Text("Pay period and overtime") } footer: {
                     Text("Changes recalculate all weeks. The weighted average is the usual US method for overtime at two or more rates. Pick the shift rate only if you agreed to it with your employer. CA is the standard California rule for hourly workers. Industry and union schedules can differ. Separate thresholds group saved job names, ignoring case and extra spaces. Overnight hours count on the start date.")
                 }
                 Section {
@@ -330,6 +348,13 @@ struct Preferences: View {
                     Button("Add job", action: addJob).disabled(!validJob)
                 } header: { Text("Job profiles") } footer: {
                     Text("Swipe a job to remove it. Existing shifts keep their job and rate.")
+                }
+                if !saved.isSample {
+                    BackupSection(saved: saved) { restored in
+                        guard save(restored) else { return false }
+                        dismiss()
+                        return true
+                    }
                 }
             }
             .navigationTitle("Pay rules and jobs").navigationBarTitleDisplayMode(.inline)

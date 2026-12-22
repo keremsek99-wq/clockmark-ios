@@ -55,14 +55,14 @@ struct GrossCheckLine: View {
 
     private var status: (String, String, Color) {
         guard let receipt = card.receipt(week: week, job: nil) else {
-            return ("Compare your payslip", "Enter gross pay for this week or a single job.", .evergreen)
+            return ("Compare your payslip", week.weeks == 2 ? "Enter gross for \(week.title)." : "Enter gross pay for this week or a single job.", .evergreen)
         }
         if receipt.isStale(week: week, job: nil) {
             return ("Review your payslip", "The week changed since your last check.", .brown)
         }
         let delta = receipt.cents - week.cents
         let title = delta == 0 ? "Gross pay matches" : Civil.money(abs(delta)) + (delta < 0 ? " below estimate" : " above estimate")
-        return (title, Civil.money(receipt.cents) + " entered · All jobs", delta == 0 ? .evergreen : .brown)
+        return (title, Civil.money(receipt.cents) + " entered · " + (delta == 0 ? "All jobs" : "See possible reasons"), delta == 0 ? .evergreen : .brown)
     }
 
     var body: some View {

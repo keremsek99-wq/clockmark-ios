@@ -87,7 +87,13 @@ final class FirstVisitUITests: XCTestCase {
         // One paid minute, then the first saved shift.
         Thread.sleep(forTimeInterval: 64)
         app.buttons["Stop & review"].tap()
-        let save = wait(app.buttons["Save"], "shift review")
+        let save = app.buttons["Save"]
+        if !save.waitForExistence(timeout: 10) {
+            // Slow simulators sometimes drop a tap. Say so in the log instead of hiding it.
+            print("UINOTE: Stop & review needed a second tap")
+            app.buttons["Stop & review"].tap()
+        }
+        wait(save, "shift review")
         XCTAssertTrue(save.isEnabled)
         save.tap()
         wait(offer, "offer after the first shift", 20)

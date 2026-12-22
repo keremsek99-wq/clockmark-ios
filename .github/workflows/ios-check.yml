@@ -180,7 +180,7 @@ jobs:
             -destination "platform=iOS Simulator,id=$SIMULATOR_UDID" \
             -derivedDataPath "$RUNNER_TEMP/$APP-build" -parallel-testing-enabled NO \
             CODE_SIGN_IDENTITY=- CODE_SIGNING_REQUIRED=NO DEVELOPMENT_TEAM= \
-            | grep -E "error:|Test Case|TEST (SUCCEEDED|FAILED)|BUILD FAILED" | tail -120
+            | grep -E "error:|UINOTE|Test Case|TEST (SUCCEEDED|FAILED)|BUILD FAILED" | tail -120
       - name: Print the first-day screens
         if: always()
         run: |

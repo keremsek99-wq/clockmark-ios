@@ -51,7 +51,7 @@ struct BackupSection: View {
                     pending = try LocalCard.decode(Data(contentsOf: url))
                 } catch { trouble = "This file is not a ClockMark backup. Your hours have not changed." }
             }
-            // Confirm in place. A dialog opened from the file picker can block the picker from closing.
+            // Confirm in place, so no dialog has to open while the file picker is closing.
             if let pending {
                 VStack(alignment: .leading, spacing: 4) {
                     Text("Replace the hours on this phone?").font(.headline)

@@ -115,10 +115,11 @@ struct ShiftEditor: View {
                                 .font(.headline.monospacedDigit()).foregroundStyle(Color.evergreen)
                             if amount.overtime > 0 {
                                 LabeledContent("Includes overtime", value: Civil.duration(amount.overtime))
+                                    .foregroundStyle(.brown)
                                 if amount.double > 0 {
                                     LabeledContent("At double time", value: Civil.duration(amount.double))
+                                        .foregroundStyle(.brown)
                                 }
-                                    .foregroundStyle(.brown)
                             }
                         }
                     }

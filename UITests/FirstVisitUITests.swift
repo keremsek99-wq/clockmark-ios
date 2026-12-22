@@ -20,7 +20,7 @@ final class FirstVisitUITests: XCTestCase {
     }
 
     override func tearDown() {
-        if let run = testRun, !run.hasSucceeded {
+        if let run = testRun, run.totalFailureCount > 0 {
             capture("failure")
             // Named elements only, so the log keeps the front screen too.
             let named = app.debugDescription.split(separator: "\n")

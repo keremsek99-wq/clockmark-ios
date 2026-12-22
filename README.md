@@ -57,6 +57,8 @@ The [review logic](Sources/ProAccess.swift) requires four completions at least 3
 
 ## Checks
 
+On each pull request the workflow also walks through the first day on a clean simulator ([UI test](UITests/FirstVisitUITests.swift)). It uses the local StoreKit catalog.
+
 `--preview-limit` opens the screen where the free edition ends.
 
 Run `python3 tools/check.py` to validate the project and StoreKit settings. Test the browser demo with `node --test tools/*.test.cjs` on Node.js 22+.
@@ -78,4 +80,4 @@ Run the [TestFlight workflow](.github/workflows/testflight.yml) manually on `mai
 
 Use an unused build number. `export-only` verifies the signed archive, exports an IPA and discards it. `upload-internal` sends the build to Apple for internal testing. Check processing and manage testers in App Store Connect. The workflow neither invites testers nor submits to App Review.
 
-**First device check** — Log an overnight shift with a break, relaunch the app, then verify the weekly pay estimate and export.
+**First device check** — Log an overnight shift with a break, relaunch the app, then verify the weekly pay estimate and export. Save a backup to Files, delete a shift and restore it from **On My iPhone**.

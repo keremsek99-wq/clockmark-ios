@@ -63,13 +63,13 @@ enum TimesheetExport {
     static func csv(_ report: TimesheetReport) -> String {
         let week = report.week
         guard !week.isSample else { return "" }
-        var lines = ["Worker,Job,Start date,Clock in,End date,Clock out,Unpaid min,Paid min,Regular min,OT min,Rate USD,Est gross USD,Selection,Overtime rule,Week starting,Pay check,Gross entered USD,Entered minus estimate USD"]
+        var lines = ["Worker,Job,Start date,Clock in,End date,Clock out,Unpaid min,Paid min,Regular min,OT min,Double time min,Rate USD,Est gross USD,Selection,Overtime rule,Week starting,Pay check,Gross entered USD,Entered minus estimate USD"]
         for row in week.rows {
             let s = row.shift
             let end = Civil.day(s.day, plus: s.overnight ? 1 : 0)
             let values = [cell(week.rules.worker), cell(s.job), Civil.label(s.day, "yyyy-MM-dd"),
                           Civil.time(s.start), Civil.label(end, "yyyy-MM-dd"), Civil.time(s.end),
-                          String(s.pause), String(s.paid), String(row.regular), String(row.overtime),
+                          String(s.pause), String(s.paid), String(row.regular), String(row.overtime), String(row.double),
                           Civil.decimal(s.rate), Civil.decimal(row.cents)]
             lines.append(values.joined(separator: ",") + ",,,,,,")
         }
@@ -77,7 +77,7 @@ enum TimesheetExport {
         let actual = report.actual.map { Civil.decimal($0) } ?? ""
         let delta = report.delta.map { ($0 < 0 ? "-" : "") + Civil.decimal(abs($0)) } ?? ""
         let totals = ["TOTAL", "", "", "", "", "", String(week.unpaid), String(week.paid),
-                      String(week.regular), String(week.overtime), "", Civil.decimal(week.cents),
+                      String(week.regular), String(week.overtime), String(week.double), "", Civil.decimal(week.cents),
                       cell(report.scope), cell(week.rules.description), Civil.label(week.first, "yyyy-MM-dd"),
                       cell(report.check.status), actual, delta]
         lines.append(totals.joined(separator: ","))

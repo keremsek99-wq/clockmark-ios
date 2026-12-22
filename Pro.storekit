@@ -8,8 +8,8 @@
       "internalID" : "BE9ED17D",
       "localizations" : [
         {
-          "description" : "Compare 12 weeks of pay and export a CSV.",
-          "displayName" : "Pay trends",
+          "description" : "Share signed timesheets and compare weeks.",
+          "displayName" : "Reports and trends",
           "locale" : "en_US"
         }
       ],

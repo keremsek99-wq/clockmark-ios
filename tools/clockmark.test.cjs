@@ -105,8 +105,8 @@ test('daily mixed rates price in chronological order and reset each day',()=>{
   b.rules.mode='day';
   const w=C.calc(b,mon);
   assert.deepEqual(w.rows.map(r=>r.ot),[0,120,0]);
-  assert.equal(w.gross,21600);
-  assert.equal(C.calc(b,mon,'Other').gross,12000);
+  assert.equal(w.gross,20800);
+  assert.equal(C.calc(b,mon,'Other').gross,11200);
   assert.equal(b.shifts[0],late);
   b.rules.separate=true;
   assert.equal(C.calc(b,mon).ot,0);
@@ -188,7 +188,7 @@ test('template preview skips conflicts, rebuilds full week, preserves ledger',()
   assert.equal(result.ok.length,5);
   assert.equal(result.blocked.length,1);
   assert.equal(result.blocked[0].day,sat.day);
-  assert.equal(result.after.gross,148000);
+  assert.equal(result.after.gross,143000);
   assert.equal(result.after.rows.at(-1).ot,480);
   assert.deepEqual(b.shifts,[sat]);
   assert.equal(new Set(result.ok.map(r=>r.id)).size,5);

@@ -2,7 +2,7 @@
 
 [![iOS tests](https://github.com/keremsek99-wq/clockmark-ios/actions/workflows/ios-check.yml/badge.svg)](https://github.com/keremsek99-wq/clockmark-ios/actions/workflows/ios-check.yml)
 
-SwiftUI · iPhone · iOS 17+ · 0.6.0 (6)
+SwiftUI · iPhone · iOS 17+ · 0.7.0 (7)
 
 ClockMark turns shift records into weekly gross pay estimates. Track breaks, overnight shifts and different job rates with the timer or enter shifts manually.
 
@@ -18,7 +18,9 @@ If the last completed shift matches a saved job, the clock-in button shows its c
 
 Already finished the same hours today? Tap **Copy hours to** and check the date, break, job and pay before tapping **Save**. The shortcut appears only after the previous shift's finish time, and only if the hours are free. An overnight shift ending today starts yesterday. A job without a saved profile keeps its previous rate in the draft. **Add shift** opens a blank entry for today in the current week. Tap a day in the chart to choose another date.
 
-**Sign and share this week** opens the report for your saved hours. Tracking, overtime settings, payslip comparisons and weekly PDF and CSV reports are free. Estimates use your rules and exclude payroll deductions. Records stay on the device.
+**Sign and share this week** opens the report for your saved hours. Tracking, overtime rules, payslip comparisons and report previews are free. Sharing the PDF or CSV needs Pro. Estimates use your rules and exclude payroll deductions. Records stay on the device.
+
+**Overtime rules.** Choose weekly, daily or **CA**. The CA rule combines 8 hours a day, 40 hours a week, double time after 12 hours and the seventh-day rule. If shifts in a week have different rates, overtime uses the weighted average of those rates ([29 CFR 778.115](https://www.law.cornell.edu/cfr/text/29/778.115)). Pick **Rate of that shift** in **Pay rules and jobs** if you agreed to that with your employer.
 
 **Sample week.** Before logging your own shifts, choose **Explore a sample week → Compare your payslip → Enter gross**. Leave **All jobs** selected, enter `1260` and tap **Save**. The entered amount is USD 70 below the estimated gross of USD 1,330. Sample changes clear on exit. Signing and exporting require your own hours.
 
@@ -26,7 +28,7 @@ Already finished the same hours today? Tap **Copy hours to** and check the date,
 
 Tap the info icon to open **Privacy & purchases → Preview Pay trends**. Switch between **Show hours** and **Show estimated pay** on the free four-week example. Tap **Continue free** to leave it.
 
-A one-time Pro purchase unlocks comparisons across 4, 8 or 12 weeks, job filters and a summary CSV. The weekly log also shows the **Pay trends** preview once two weeks have entries in the last 12 weeks.
+A one-time Pro purchase (USD 14.99) shares signed weekly PDF and CSV timesheets and unlocks comparisons across 4, 8 or 12 weeks, job filters and a summary CSV. The weekly log also shows **Pay trends** once two weeks have entries in the last 12 weeks.
 
 A pending approval stays visible when you close and reopen the offer during the session. If a request was declined, the recheck only looks for existing access. It does not initiate another purchase.
 
@@ -47,9 +49,11 @@ The [review logic](Sources/ProAccess.swift) requires four completions at least 3
 
 ## Checks
 
+`--preview-limit` opens the screen where the free edition ends.
+
 Run `python3 tools/check.py` to validate the project and StoreKit settings. Test the browser demo with `node --test tools/*.test.cjs` on Node.js 22+.
 
-On pushes and pull requests to `main`, the [iOS workflow](.github/workflows/ios-check.yml) runs both checks, verifies an unsigned iPhone Release archive and runs XCTest on a simulator. The `ClockMark-launch` artifact keeps three screenshots for 14 days. `ClockMark.png` shows first launch, `ClockMark-return.png` shows a return visit and `ClockMark-pro.png` shows the Pro example. To open that screen directly, pass `--preview-pro` to a Debug build in Simulator.
+On pushes and pull requests to `main`, the [iOS workflow](.github/workflows/ios-check.yml) runs both checks, verifies an unsigned iPhone Release archive and runs XCTest on a simulator. The `ClockMark-launch` artifact keeps four screenshots for 14 days. `ClockMark.png` shows first launch, `ClockMark-return.png` shows a return visit and `ClockMark-pro.png` shows the Pro example. To open that screen directly, pass `--preview-pro` to a Debug build in Simulator.
 
 ## Release checks and internal testing
 

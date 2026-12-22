@@ -54,13 +54,15 @@ function example(d=today()){
 const rule=r=>r.mode==='off'?'Mesai kapalı':(r.mode==='week'?'Haftalık '+r.weekly:'Günlük '+r.daily)+' sa · '+(r.double?'2':'1,5')+'× · '+(r.separate?'İş başına':'Ortak eşik');
 function calc(b,d,job=null) {
  const r=b.rules,first=weekStart(d,r.sun),last=add(first,6),totals=new Map(),jobs=new Map(),rows=[];
+ const pay=new Map(),group=x=>r.separate?key(x.job):'';
+ for(const x of b.shifts.filter(x=>x.day>=first&&x.day<=last)){const p=pay.get(group(x))||[0,0],m=span(x)-x.pause;pay.set(group(x),[p[0]+x.rate*m,p[1]+m])}
  const limit=r.mode==='off'?Infinity:(r.mode==='week'?r.weekly:r.daily)*60;
  for(const x of b.shifts.filter(x=>x.day>=first&&x.day<=last).sort((a,b)=>abs(a)-abs(b))){
   const j=key(x.job),g=(r.mode==='day'?x.day:'')+'|'+(r.separate?j:''),used=totals.get(g)||0,paid=span(x)-x.pause;
   if(!jobs.has(j))jobs.set(j,x.job.trim());totals.set(g,used+paid);
   const regular=Math.min(Math.max(limit-used,0),paid),ot=paid-regular;
   if(job!==null&&j!==key(job))continue;
-  const cents=Math.floor((x.rate*(2*regular+(r.double?4:3)*ot)+60)/120);
+  const [sum,mins]=pay.get(group(x)),cents=Math.floor((2*x.rate*paid*mins+sum*(r.double?2:1)*ot+60*mins)/(120*mins));
   rows.push({...x,paid,regular,ot,cents});
  }
  const sum=k=>rows.reduce((s,x)=>s+x[k],0);

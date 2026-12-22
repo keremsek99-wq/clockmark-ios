@@ -72,6 +72,7 @@ enum Civil {
 enum Overtime: String, CaseIterable, Codable {
     case weekly = "Weekly"
     case daily = "Daily"
+    case california = "CA"
     case none = "Off"
 }
 
@@ -84,6 +85,8 @@ struct Rules: Codable, Equatable {
     var perDay = 8
     var doubleTime = false
     var separateJobs: Bool? = nil
+    // Off uses the weekly weighted average when shifts have different rates.
+    var shiftRateOvertime: Bool? = nil
     var breakAfterHours: Int? = nil
     var suggestedMinutes: Int? = nil
 
@@ -91,6 +94,7 @@ struct Rules: Codable, Equatable {
         switch basis {
         case .weekly: return perWeek * 60
         case .daily: return perDay * 60
+        case .california: return 480
         case .none: return Int.max
         }
     }
@@ -98,6 +102,7 @@ struct Rules: Codable, Equatable {
         if basis == .none { return "No overtime" }
         let period = basis == .weekly ? "week" : "day"
         let scope = separateJobs == true ? "per job" : "combined"
+        if basis == .california { return "California daily + weekly · " + scope }
         return (doubleTime ? "2×" : "1.5×") + " after \(threshold / 60) h / \(period) · \(scope)"
     }
 }
@@ -290,23 +295,72 @@ struct Timecard: Codable {
         let next = Civil.day(start, plus: 7)
         let sorted = shifts.filter { $0.day >= start && $0.day < next }
             .sorted { $0.startDate < $1.startDate }
-        var used: [String: Int] = [:]
-        var previous: Date?
-        var rows: [Earning] = []
+        let split = overtimeSplit(sorted)
+        // The default regular rate is the week's straight-time pay divided by its
+        // hours (29 CFR 778.115). With a single rate it equals that rate.
+        var straight: [String: Int] = [:]
+        var minutes: [String: Int] = [:]
         for shift in sorted {
-            let label = Civil.day(shift.day)
-            if rules.basis == .daily && previous != label { used.removeAll(keepingCapacity: true) }
-            let key = rules.separateJobs == true ? Job.key(shift.job) : ""
-            let base = min(shift.paid, max(0, rules.threshold - used[key, default: 0]))
-            let overtime = shift.paid - base
-            // Half-minute pay units avoid floating-point drift. Round once per line to the nearest cent.
-            let units = 2 * base + (rules.doubleTime ? 4 : 3) * overtime
-            let cents = (shift.rate * units + 60) / 120
-            rows.append(Earning(shift: shift, regular: base, overtime: overtime, cents: cents))
-            previous = label
-            used[key, default: 0] += shift.paid
+            let key = payGroup(shift)
+            straight[key, default: 0] += shift.rate * shift.paid
+            minutes[key, default: 0] += shift.paid
+        }
+        let rows = zip(sorted, split).map { shift, part -> Earning in
+            let overtime = part.half + part.double
+            // Premium minutes count in half-rate units: 1 for time and a half, 2 for double time.
+            let premium = rules.basis != .california && rules.doubleTime ? 2 * overtime : part.half + 2 * part.double
+            let atShift = rules.shiftRateOvertime == true
+            let pool = atShift ? shift.rate : straight[payGroup(shift), default: 0]
+            let hours = atShift ? 1 : max(1, minutes[payGroup(shift), default: 0])
+            // Exact integers until one rounding per line, to the nearest cent.
+            let units = 2 * shift.rate * shift.paid * hours + pool * premium
+            let cents = (units + 60 * hours) / (120 * hours)
+            return Earning(shift: shift, regular: shift.paid - overtime, overtime: overtime,
+                           double: part.double, cents: cents)
         }
         return Week(first: start, rules: rules, rows: rows, isSample: isSample)
+    }
+
+    private func payGroup(_ shift: Shift) -> String {
+        rules.separateJobs == true ? Job.key(shift.job) : ""
+    }
+
+    /// Overtime minutes for each shift, in the order given. Hours belong to the
+    /// day and week in which the shift starts.
+    private func overtimeSplit(_ sorted: [Shift]) -> [(half: Int, double: Int)] {
+        var day: [String: [Date: Int]] = [:]
+        var week: [String: Int] = [:]
+        var dates: [String: Set<Date>] = [:]
+        for shift in sorted { dates[payGroup(shift), default: []].insert(Civil.day(shift.day)) }
+        return sorted.map { shift -> (half: Int, double: Int) in
+            let key = payGroup(shift)
+            let label = Civil.day(shift.day)
+            let before = day[key]?[label] ?? 0
+            let after = before + shift.paid
+            day[key, default: [:]][label] = after
+            func above(_ limit: Int) -> Int { max(0, after - max(before, limit)) }
+            switch rules.basis {
+            case .none:
+                return (0, 0)
+            case .daily:
+                return (above(rules.threshold), 0)
+            case .weekly:
+                let used = week[key, default: 0]
+                week[key] = used + shift.paid
+                return (max(0, used + shift.paid - max(used, rules.threshold)), 0)
+            case .california:
+                // Seven worked days in one workweek: the last day starts at time and a half.
+                let worked = dates[key] ?? []
+                let seventh = worked.count == 7 && worked.max() == label
+                let double = above(seventh ? 480 : 720)
+                let half = seventh ? shift.paid - double : above(480) - double
+                // Only straight-time hours count toward 40, so no hour is paid a premium twice.
+                let base = shift.paid - half - double
+                let used = week[key, default: 0]
+                week[key] = used + base
+                return (half + max(0, used + base - max(used, 2400)), double)
+            }
+        }
     }
 
     static func example(at date: Date) -> Timecard {
@@ -329,7 +383,8 @@ struct Timecard: Codable {
 struct Earning: Identifiable {
     let shift: Shift
     let regular: Int
-    let overtime: Int
+    let overtime: Int // Every premium minute, including double time.
+    let double: Int
     let cents: Int
     var id: UUID { shift.id }
 }
@@ -341,6 +396,8 @@ struct Week {
     let isSample: Bool
     var regular: Int { rows.reduce(0) { $0 + $1.regular } }
     var overtime: Int { rows.reduce(0) { $0 + $1.overtime } }
+    var double: Int { rows.reduce(0) { $0 + $1.double } }
+    var mixedRates: Bool { Set(rows.map(\.shift.rate)).count > 1 }
     var paid: Int { regular + overtime }
     var cents: Int { rows.reduce(0) { $0 + $1.cents } }
     var unpaid: Int { rows.reduce(0) { $0 + $1.shift.pause } }

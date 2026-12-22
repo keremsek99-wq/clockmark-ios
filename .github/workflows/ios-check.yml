@@ -170,3 +170,25 @@ jobs:
             ${{ runner.temp }}/${{ env.APP }}-limit.png
           if-no-files-found: error
           retention-days: 14
+      - name: Walk through the first day on a clean iPhone
+        timeout-minutes: 14
+        run: |
+          set -o pipefail
+          xcrun simctl uninstall "$SIMULATOR_UDID" com.keremsekerci.clockmark || true
+          rm -rf /tmp/clockmark-ui
+          xcodebuild test -project "$APP.xcodeproj" -scheme "${APP}UI" -configuration Debug \
+            -destination "platform=iOS Simulator,id=$SIMULATOR_UDID" \
+            -derivedDataPath "$RUNNER_TEMP/$APP-build" -parallel-testing-enabled NO \
+            CODE_SIGN_IDENTITY=- CODE_SIGNING_REQUIRED=NO DEVELOPMENT_TEAM= \
+            | grep -E "error:|Test Case|TEST (SUCCEEDED|FAILED)|BUILD FAILED" | tail -120
+      - name: Print the first-day screens
+        if: always()
+        run: |
+          [[ -f /tmp/clockmark-ui/failure.txt ]] && head -c 24000 /tmp/clockmark-ui/failure.txt
+          [[ "$GITHUB_REPOSITORY_OWNER" == "keremsek99-wq" ]] || exit 0
+          for picture in /tmp/clockmark-ui/*.png; do
+            [[ -f "$picture" ]] || continue
+            name=$(basename "$picture" .png)
+            sips --resampleWidth 320 -s format jpeg -s formatOptions 60 "$picture" --out "$RUNNER_TEMP/$name.jpg" > /dev/null
+            base64 -i "$RUNNER_TEMP/$name.jpg" | tr -d '\n' | fold -w 1600 | awk -v n="ui_$name" '{print "UXSHOT|" n "|" NR "|" $0}'
+          done

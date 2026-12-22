@@ -57,6 +57,8 @@ The [review logic](Sources/ProAccess.swift) requires four completions at least 3
 
 ## Checks
 
+On each pull request the workflow also walks through the first day on a clean simulator ([UI test](UITests/FirstVisitUITests.swift)). It uses the local StoreKit catalog.
+
 `--preview-limit` opens the screen where the free edition ends.
 
 Run `python3 tools/check.py` to validate the project and StoreKit settings. Test the browser demo with `node --test tools/*.test.cjs` on Node.js 22+.

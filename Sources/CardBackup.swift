@@ -28,6 +28,8 @@ struct BackupSection: View {
     @State private var pending: Timecard?
     @State private var trouble: String?
 
+    private func count(_ shifts: Int) -> String { shifts == 1 ? "1 shift" : "\(shifts) shifts" }
+
     var body: some View {
         Section {
             ShareLink(item: CardBackup(card: saved), preview: SharePreview("ClockMark-Backup.json")) {
@@ -48,12 +50,12 @@ struct BackupSection: View {
             .confirmationDialog("Replace the hours on this phone?", isPresented: Binding(
                 get: { pending != nil }, set: { if !$0 { pending = nil } }
             ), titleVisibility: .visible, presenting: pending) { card in
-                Button("Replace with \(card.shifts.count) shifts", role: .destructive) {
+                Button("Replace with \(count(card.shifts.count))", role: .destructive) {
                     if !restore(card) { trouble = "Could not save the backup. Your hours have not changed." }
                 }
                 Button("Cancel", role: .cancel) {}
             } message: { _ in
-                Text("This replaces \(saved.shifts.count) saved shifts. Save a backup first if you need them.")
+                Text("This phone has \(count(saved.shifts.count)). Save a backup first if you need them.")
             }
             .alert("Backup", isPresented: Binding(get: { trouble != nil }, set: { if !$0 { trouble = nil } })) {
                 Button("OK") {}

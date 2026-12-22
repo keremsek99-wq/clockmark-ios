@@ -35,7 +35,11 @@ struct BackupSection: View {
             ShareLink(item: CardBackup(card: saved), preview: SharePreview("ClockMark-Backup.json")) {
                 Label("Save a backup file", systemImage: "square.and.arrow.up")
             }.disabled(saved.shifts.isEmpty && saved.jobs.isEmpty)
-            Button { choosing = true } label: {
+            Button {
+                trouble = nil
+                pending = nil
+                choosing = true
+            } label: {
                 Label("Restore from a backup", systemImage: "arrow.counterclockwise")
             }
             .disabled(saved.timer != nil)
@@ -47,19 +51,19 @@ struct BackupSection: View {
                     pending = try LocalCard.decode(Data(contentsOf: url))
                 } catch { trouble = "This file is not a ClockMark backup. Your hours have not changed." }
             }
-            .confirmationDialog("Replace the hours on this phone?", isPresented: Binding(
-                get: { pending != nil }, set: { if !$0 { pending = nil } }
-            ), titleVisibility: .visible, presenting: pending) { card in
-                Button("Replace with \(count(card.shifts.count))", role: .destructive) {
-                    if !restore(card) { trouble = "Could not save the backup. Your hours have not changed." }
+            // Confirm in place. A dialog opened from the file picker can block the picker from closing.
+            if let pending {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("Replace the hours on this phone?").font(.headline)
+                    Text("This phone has \(count(saved.shifts.count)). Save a backup first if you need them.")
+                        .font(.footnote).foregroundStyle(.secondary)
                 }
-                Button("Cancel", role: .cancel) {}
-            } message: { _ in
-                Text("This phone has \(count(saved.shifts.count)). Save a backup first if you need them.")
+                Button("Replace with \(count(pending.shifts.count))", role: .destructive) {
+                    if !restore(pending) { trouble = "Could not save the backup. Your hours have not changed." }
+                }
+                Button("Keep my hours") { self.pending = nil }
             }
-            .alert("Backup", isPresented: Binding(get: { trouble != nil }, set: { if !$0 { trouble = nil } })) {
-                Button("OK") {}
-            } message: { Text(trouble ?? "") }
+            if let trouble { Text(trouble).font(.callout).foregroundStyle(.red) }
         } header: { Text("Backup") } footer: {
             Text(saved.timer == nil ? "The file holds your shifts, rates and payslip amounts. Save it to Files or iCloud Drive before you change phones." : "Clock out before you restore a backup. A running timer is not part of the file.")
         }

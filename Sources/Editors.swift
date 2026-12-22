@@ -252,7 +252,7 @@ struct Preferences: View {
                         .onChange(of: card.rules.worker) { _, name in
                             if name.count > 50 { card.rules.worker = String(name.prefix(50)) }
                         }
-                    LabeledContent("Default rate (USD/h)") {
+                    LabeledContent("Default USD/h") {
                         TextField("0.00", text: $price).keyboardType(.decimalPad)
                             .multilineTextAlignment(.trailing).focused($typing)
                     }

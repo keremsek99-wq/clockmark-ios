@@ -22,7 +22,11 @@ final class FirstVisitUITests: XCTestCase {
     override func tearDown() {
         if let run = testRun, !run.hasSucceeded {
             capture("failure")
-            try? app.debugDescription.write(to: Self.output.appendingPathComponent("failure.txt"),
+            // Named elements only, so the log keeps the front screen too.
+            let named = app.debugDescription.split(separator: "\n")
+                .filter { $0.contains("label:") || $0.contains("identifier:") }
+                .map { $0.trimmingCharacters(in: .whitespaces) }.joined(separator: "\n")
+            try? named.write(to: Self.output.appendingPathComponent("failure.txt"),
                                             atomically: true, encoding: .utf8)
         }
         super.tearDown()
@@ -43,6 +47,13 @@ final class FirstVisitUITests: XCTestCase {
         for _ in 0..<8 where !(element.exists && element.isHittable) { app.swipeUp() }
         XCTAssertTrue(element.exists && element.isHittable, "Not reachable: " + note)
         return element
+    }
+
+    private func openPhoneFolder() {
+        let folder = app.descendants(matching: .any)
+            .matching(NSPredicate(format: "label == 'On My iPhone'")).firstMatch
+        for _ in 0..<4 where !(folder.exists && folder.isHittable) { app.swipeDown() }
+        if folder.waitForExistence(timeout: 4) { folder.tap() }
     }
 
     private var offer: XCUIElement { app.buttons["pro.continueFree"] }
@@ -99,11 +110,16 @@ final class FirstVisitUITests: XCTestCase {
         let files = app.descendants(matching: .any)
             .matching(NSPredicate(format: "label == 'Save to Files'")).firstMatch
         wait(files, "Save to Files", 20).tap()
-        let confirm = app.navigationBars.buttons["Save"].firstMatch
+        // The rules sheet below has its own Save button, so look only at the Files bar.
+        let confirm = app.navigationBars.matching(NSPredicate(format: "identifier != 'Pay rules and jobs'"))
+            .buttons["Save"].firstMatch
+        wait(app.staticTexts["Save as"].firstMatch, "Files save screen", 20)
+        if !(confirm.exists && confirm.isEnabled) { openPhoneFolder() }
         wait(confirm, "Files save button", 20)
+        XCTAssertTrue(confirm.isEnabled)
         capture("saving")
         confirm.tap()
-        Thread.sleep(forTimeInterval: 3)
+        XCTAssertTrue(app.staticTexts["Save as"].firstMatch.waitForNonExistence(timeout: 15), "File was not saved")
         wait(app.navigationBars["Pay rules and jobs"], "rules after saving")
         app.navigationBars["Pay rules and jobs"].buttons["Cancel"].tap()
 
@@ -120,12 +136,10 @@ final class FirstVisitUITests: XCTestCase {
         let file = app.descendants(matching: .any)
             .matching(NSPredicate(format: "label BEGINSWITH 'ClockMark-Backup'")).firstMatch
         // Files opens on Recents. A new file sits under Browse, On My iPhone.
-        for place in ["Browse", "On My iPhone"] where !file.waitForExistence(timeout: 4) {
-            let step = app.descendants(matching: .any)
-                .matching(NSPredicate(format: "label == %@ AND elementType IN %@", place,
-                                      [XCUIElement.ElementType.button.rawValue, XCUIElement.ElementType.cell.rawValue,
-                                       XCUIElement.ElementType.staticText.rawValue])).firstMatch
-            if step.waitForExistence(timeout: 6) { step.tap() }
+        if !file.waitForExistence(timeout: 4) {
+            let browse = app.tabBars.buttons["Browse"].firstMatch
+            if browse.exists { browse.tap() }
+            if !file.waitForExistence(timeout: 4) { openPhoneFolder() }
         }
         wait(file, "backup in Files", 20)
         capture("files")

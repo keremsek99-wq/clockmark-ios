@@ -1,12 +1,11 @@
 import StoreKitTest
 import XCTest
 
-/// One person's first day on a clean simulator: clock in, see the single offer,
-/// keep going free, open the backup routes, then buy Pro.
-final class FirstVisitUITests: XCTestCase {
-    private static let output = URL(fileURLWithPath: "/tmp/clockmark-ui", isDirectory: true)
-    private var app: XCUIApplication!
-    private var store: SKTestSession!
+/// Shared setup: the local StoreKit catalog, screenshots and waiting.
+class JourneyCase: XCTestCase {
+    static let output = URL(fileURLWithPath: "/tmp/clockmark-ui", isDirectory: true)
+    var app: XCUIApplication!
+    var store: SKTestSession!
 
     override func setUpWithError() throws {
         continueAfterFailure = false
@@ -32,28 +31,32 @@ final class FirstVisitUITests: XCTestCase {
         super.tearDown()
     }
 
-    private func capture(_ name: String) {
+    func capture(_ name: String) {
         try? XCUIScreen.main.screenshot().pngRepresentation
             .write(to: Self.output.appendingPathComponent(name + ".png"))
     }
 
     @discardableResult
-    private func wait(_ element: XCUIElement, _ note: String, _ seconds: TimeInterval = 10) -> XCUIElement {
+    func wait(_ element: XCUIElement, _ note: String, _ seconds: TimeInterval = 10) -> XCUIElement {
         XCTAssertTrue(element.waitForExistence(timeout: seconds), "Missing: " + note)
         return element
     }
 
-    private func scroll(to element: XCUIElement, _ note: String) -> XCUIElement {
+    func scroll(to element: XCUIElement, _ note: String) -> XCUIElement {
         for _ in 0..<8 where !(element.exists && element.isHittable) { app.swipeUp() }
         XCTAssertTrue(element.exists && element.isHittable, "Not reachable: " + note)
         return element
     }
 
-    private var offer: XCUIElement { app.buttons["pro.continueFree"] }
-    private var savedShift: XCUIElement {
+    var offer: XCUIElement { app.buttons["pro.continueFree"] }
+    var savedShift: XCUIElement {
         app.buttons.matching(NSPredicate(format: "label CONTAINS '0m break'")).firstMatch
     }
+}
 
+/// One person's first day on a clean simulator: clock in, see the single offer,
+/// keep going free, open the backup routes, then buy Pro.
+final class FirstVisitUITests: JourneyCase {
     @MainActor func testFirstDay() throws {
         app.launch()
 
@@ -126,5 +129,114 @@ final class FirstVisitUITests: XCTestCase {
         wait(app.buttons["pro.buy"], "price", 20).tap()
         wait(app.staticTexts["Pro unlocked"], "unlocked Pro", 30)
         capture("unlocked")
+    }
+}
+
+/// Slower checks for a release. The device-checks workflow prepares the saved
+/// timecard that each test needs, then runs it alone.
+final class ReleaseCheckUITests: JourneyCase {
+    /// The timer started almost four hours ago, so the real notification is due soon.
+    @MainActor func testClockOutReminderArrives() throws {
+        app.launch()
+        wait(app.buttons["Remind me to clock out"], "running timer", 20).tap()
+        let four = wait(app.buttons["4 hours after clock-in"], "reminder choices")
+        XCTAssertTrue(four.isEnabled, "The four-hour mark has already passed")
+        four.tap()
+        let board = XCUIApplication(bundleIdentifier: "com.apple.springboard")
+        wait(board.alerts.buttons["Allow"], "notification permission").tap()
+        wait(app.buttons["Reminder 4 h after clock-in"], "saved reminder")
+        XCUIDevice.shared.press(.home)
+        let title = board.descendants(matching: .any)
+            .matching(NSPredicate(format: "label CONTAINS 'Still on shift?'")).firstMatch
+        wait(title, "clock-out notification", 540)
+        capture("notification")
+        print("UINOTE: reminder arrived: " + title.label)
+    }
+
+    /// Save to Files, delete the shift, choose the file again and get the shift back.
+    @MainActor func testBackupRoundTrip() throws {
+        app.launch()
+        wait(savedShift, "prepared shift", 20)
+        app.buttons["Pay rules and jobs"].tap()
+        scroll(to: app.buttons["Save a backup file"], "backup").tap()
+        wait(app.descendants(matching: .any)
+            .matching(NSPredicate(format: "label == 'Save to Files'")).firstMatch, "Save to Files", 20).tap()
+        // The rules sheet below has its own Save button, so look only at the Files bar.
+        let confirm = app.navigationBars.matching(NSPredicate(format: "identifier != 'Pay rules and jobs'"))
+            .buttons["Save"].firstMatch
+        if !confirm.waitForExistence(timeout: 20) || !confirm.isEnabled { openPhoneFolder() }
+        wait(confirm, "Files save button", 20)
+        capture("saving")
+        confirm.tap()
+        XCTAssertTrue(confirm.waitForNonExistence(timeout: 20), "File was not saved")
+        wait(app.navigationBars["Pay rules and jobs"].buttons["Cancel"], "rules after saving").tap()
+
+        scroll(to: savedShift, "saved shift").tap()
+        scroll(to: app.buttons["Delete shift"].firstMatch, "delete").tap()
+        let sure = app.sheets.buttons["Delete shift"].firstMatch
+        if sure.waitForExistence(timeout: 4) { sure.tap() } else {
+            app.buttons.matching(identifier: "Delete shift").allElementsBoundByIndex.last?.tap()
+        }
+        wait(app.buttons["Clock in now"], "empty log")
+        // Start clean, as a person would after moving to another phone.
+        app.terminate()
+        app.launch()
+        wait(app.buttons["Clock in now"], "empty log after relaunch", 20)
+
+        app.buttons["Pay rules and jobs"].tap()
+        scroll(to: app.buttons["Restore from a backup"], "restore").tap()
+        let browse = wait(app.tabBars.buttons["Browse"].firstMatch, "Files tabs", 25)
+        let file = app.cells.matching(NSPredicate(format: "identifier BEGINSWITH 'ClockMark-Backup'")).firstMatch
+        var place = "Recents"
+        if !file.waitForExistence(timeout: 8) {
+            place = "On My iPhone"
+            browse.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+            if !file.waitForExistence(timeout: 5) { openPhoneFolder() }
+        }
+        wait(file, "backup in Files", 20)
+        Thread.sleep(forTimeInterval: 2)
+        capture("files")
+        let ways: [(String, (XCUIElement) -> Void)] = [
+            ("tap", { $0.tap() }),
+            ("thumbnail tap", { $0.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.25)).tap() }),
+            ("short press", { $0.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.25)).press(forDuration: 0.15) }),
+            ("double tap", { $0.doubleTap() })
+        ]
+        let replace = app.buttons["Replace with 1 shift"].firstMatch
+        for (name, choose) in ways where !replace.exists && file.exists {
+            choose(file)
+            if browse.waitForNonExistence(timeout: 12) { print("UINOTE: Files closed after " + name + " in " + place) }
+        }
+        XCTAssertTrue(browse.waitForNonExistence(timeout: 5), "Files stayed open in " + place)
+        wait(replace, "restore confirmation")
+        capture("restore")
+        scroll(to: replace, "restore confirmation").tap()
+        wait(savedShift, "restored shift")
+        capture("restored")
+        print("UINOTE: restore worked from " + place)
+    }
+
+    /// Buy, relaunch, then use Restore purchases.
+    @MainActor func testPurchaseSurvivesAndRestores() throws {
+        app.launch()
+        wait(app.buttons["Privacy and purchases"].firstMatch, "first visit", 20).tap()
+        wait(app.buttons["See what Pro includes"], "Pro entry", 20).tap()
+        wait(app.buttons["pro.buy"], "price", 20).tap()
+        wait(app.staticTexts["Pro unlocked"], "unlocked Pro", 30)
+        app.terminate()
+        app.launch()
+        wait(app.buttons["Privacy and purchases"].firstMatch, "relaunch", 20).tap()
+        wait(app.staticTexts["Pro unlocked"], "Pro after relaunch", 20)
+        scroll(to: app.buttons["Restore purchases"].firstMatch, "restore purchases").tap()
+        wait(app.staticTexts["Purchase restored."], "restore result", 30)
+        capture("purchase")
+        print("UINOTE: purchase kept after relaunch and restored")
+    }
+
+    private func openPhoneFolder() {
+        let folder = app.descendants(matching: .any)
+            .matching(NSPredicate(format: "label == 'On My iPhone'")).firstMatch
+        for _ in 0..<4 where !(folder.exists && folder.isHittable) { app.swipeDown() }
+        if folder.waitForExistence(timeout: 4) { folder.tap() }
     }
 }

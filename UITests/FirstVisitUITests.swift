@@ -242,3 +242,49 @@ final class ReleaseCheckUITests: JourneyCase {
         if folder.waitForExistence(timeout: 4) { folder.tap() }
     }
 }
+
+/// Real screens for the App Store page. The store-shots workflow prepares a
+/// 45-hour week with fictional names and a running timer.
+final class StoreShotsUITests: JourneyCase {
+    @MainActor func testStoreScreens() throws {
+        app.launch()
+        wait(app.buttons["Stop & review"], "running timer", 20)
+        Thread.sleep(forTimeInterval: 2)
+        capture("timer")
+
+        // Pro through the local StoreKit catalog, so no lock covers the report.
+        app.buttons["Privacy and purchases"].firstMatch.tap()
+        wait(app.buttons["See what Pro includes"], "Pro entry", 20).tap()
+        wait(app.buttons["pro.buy"], "price", 20).tap()
+        wait(app.staticTexts["Pro unlocked"], "unlocked Pro", 30)
+        app.terminate()
+        app.launch()
+
+        wait(app.buttons["Previous week"], "week picker", 20).tap()
+        wait(app.staticTexts["45h 00m"].firstMatch, "45-hour week")
+        app.swipeUp()
+        Thread.sleep(forTimeInterval: 2)
+        capture("week")
+
+        let compare = app.buttons.matching(NSPredicate(format: "label CONTAINS 'Compare your payslip'")).firstMatch
+        if !compare.isHittable { app.swipeDown() }
+        wait(compare, "payslip line").tap()
+        scroll(to: app.buttons["Enter gross"].firstMatch, "enter gross").tap()
+        wait(app.textFields["Gross pay before deductions"], "gross field").typeText("1260")
+        app.navigationBars["Enter gross"].buttons["Save"].tap()
+        wait(app.staticTexts["Overtime paid at the regular rate"].firstMatch, "pay reason")
+        Thread.sleep(forTimeInterval: 1)
+        capture("reason")
+
+        let pad = scroll(to: app.descendants(matching: .any)["Draw your signature"].firstMatch, "signature")
+        func point(_ x: Double, _ y: Double) -> XCUICoordinate { pad.coordinate(withNormalizedOffset: CGVector(dx: x, dy: y)) }
+        point(0.15, 0.7).press(forDuration: 0.05, thenDragTo: point(0.3, 0.25))
+        point(0.3, 0.25).press(forDuration: 0.05, thenDragTo: point(0.42, 0.75))
+        point(0.2, 0.55).press(forDuration: 0.05, thenDragTo: point(0.85, 0.45))
+        app.buttons["Preview PDF & CSV"].tap()
+        wait(app.buttons["Share PDF"], "unlocked sharing", 20)
+        Thread.sleep(forTimeInterval: 3)
+        capture("pdf")
+        print("UINOTE: store screens saved")
+    }
+}

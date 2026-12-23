@@ -359,4 +359,16 @@ final class TimecardTests: XCTestCase {
         let document = try XCTUnwrap(CGPDFDocument(provider))
         XCTAssertEqual(document.numberOfPages, 2)
     }
+
+    func testAmountsAndTimesReadAsInTheUnitedStates() {
+        XCTAssertEqual(Civil.money(0), "$0.00")
+        XCTAssertEqual(Civil.money(99_999), "$999.99")
+        XCTAssertEqual(Civil.money(133_000), "$1,330.00")
+        XCTAssertEqual(Civil.money(123_456_789), "$1,234,567.89")
+        XCTAssertEqual(Civil.clock(0), "12:00 AM")
+        XCTAssertEqual(Civil.clock(450), "7:30 AM")
+        XCTAssertEqual(Civil.clock(720), "12:00 PM")
+        XCTAssertEqual(Civil.clock(1439), "11:59 PM")
+        XCTAssertEqual(Civil.time(1320), "22:00")
+    }
 }

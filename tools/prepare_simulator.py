@@ -29,6 +29,22 @@ def card(kind, now):
         midnight = now.replace(hour=0, minute=0, second=0, microsecond=0)
         result["shifts"] = [{"id": str(uuid.uuid4()).upper(), "day": stamp(midnight),
                              "start": 480, "end": 960, "pause": 0, "rate": 2800, "job": ""}]
+    elif kind == "store":
+        # A finished 45-hour week, then a shift running since this morning.
+        midnight = now.replace(hour=0, minute=0, second=0, microsecond=0)
+        monday = midnight - datetime.timedelta(days=midnight.weekday() + 7)
+        result["rules"]["worker"] = "Alex Morgan"
+        result["jobs"] = [{"id": str(uuid.uuid4()).upper(), "name": name, "rate": 2800}
+                          for name in ("Warehouse A", "Inventory")]
+        for n in range(5):
+            late = n == 4
+            result["shifts"].append({
+                "id": str(uuid.uuid4()).upper(), "day": stamp(monday + datetime.timedelta(days=n)),
+                "start": 960 if late else 450, "end": 90 if late else 1020, "pause": 30,
+                "rate": 2800, "job": "Inventory" if late else "Warehouse A"})
+        result["timer"] = {"id": str(uuid.uuid4()).upper(),
+                           "started": stamp(now - datetime.timedelta(hours=6, minutes=12)),
+                           "job": "Warehouse A", "rate": 2800, "rest": 0}
     return result
 
 

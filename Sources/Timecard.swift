@@ -38,6 +38,11 @@ enum Civil {
     static func time(_ minutes: Int) -> String {
         String(format: "%02d:%02d", minutes / 60, minutes % 60)
     }
+    /// Clock times as read in the United States. The CSV keeps `time`, which sorts.
+    static func clock(_ minutes: Int) -> String {
+        let hour = minutes / 60 % 24
+        return String(format: "%d:%02d %@", hour % 12 == 0 ? 12 : hour % 12, minutes % 60, hour < 12 ? "AM" : "PM")
+    }
     static func duration(_ minutes: Int) -> String {
         String(format: "%dh %02dm", minutes / 60, minutes % 60)
     }
@@ -47,7 +52,13 @@ enum Civil {
         return "\(sign)\(cents.magnitude / 100)." + (fraction < 10 ? "0" : "") + String(fraction)
     }
     static func money(_ cents: Int) -> String {
-        "$" + decimal(cents)
+        let whole = String(cents.magnitude / 100)
+        var grouped = ""
+        for (index, digit) in whole.enumerated() {
+            if index > 0 && (whole.count - index) % 3 == 0 { grouped.append(",") }
+            grouped.append(digit)
+        }
+        return "$" + (cents < 0 ? "-" : "") + grouped + String(decimal(cents).suffix(3))
     }
     static func rate(_ input: String) -> Int? {
         guard let value = amount(input, digits: 4), value > 0 else { return nil }
@@ -125,7 +136,7 @@ struct Shift: Identifiable, Codable, Equatable {
     var startDate: Date { Civil.day(day).addingTimeInterval(Double(start * 60)) }
     var endDate: Date { startDate.addingTimeInterval(Double(span * 60)) }
     var timeLabel: String {
-        Civil.time(start) + " – " + Civil.time(end) + (overnight ? " +1" : "")
+        Civil.clock(start) + " – " + Civil.clock(end) + (overnight ? " +1" : "")
     }
     func problem(in others: [Shift]) -> String? {
         guard (0..<1440).contains(start), (0..<1440).contains(end), span > 0 else {

@@ -131,8 +131,8 @@ enum TimesheetExport {
                     text(stat.1, x, 168, 132, 15, true)
                 }
                 text(report.comparison, 46, 194, 518, 10, true, ink)
-                let xs: [CGFloat] = [34, 104, 228, 316, 361, 418, 465, 517]
-                let widths: [CGFloat] = [68, 121, 86, 43, 54, 44, 49, 61]
+                let xs: [CGFloat] = [34, 104, 208, 325, 361, 418, 465, 517]
+                let widths: [CGFloat] = [68, 101, 115, 34, 54, 44, 49, 61]
                 func fields(_ fields: [String], at y: CGFloat, header: Bool) {
                     for (i, item) in fields.enumerated() {
                         text(item, xs[i], y, widths[i], header ? 8 : 9, header || i == 7,

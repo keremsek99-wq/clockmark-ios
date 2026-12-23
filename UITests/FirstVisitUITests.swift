@@ -269,8 +269,13 @@ final class StoreShotsUITests: JourneyCase {
         let compare = app.buttons.matching(NSPredicate(format: "label CONTAINS 'Compare your payslip'")).firstMatch
         if !compare.isHittable { app.swipeDown() }
         wait(compare, "payslip line").tap()
-        scroll(to: app.buttons["Enter gross"].firstMatch, "enter gross").tap()
-        wait(app.textFields["Gross pay before deductions"], "gross field").typeText("1260")
+        let enter = scroll(to: app.buttons["Enter gross"].firstMatch, "enter gross")
+        // Keep clear of the bar at the bottom of the report.
+        if enter.frame.maxY > app.frame.height * 0.8 { app.swipeUp() }
+        enter.tap()
+        wait(app.navigationBars["Enter gross"], "gross sheet")
+        wait(app.keyboards.firstMatch, "gross keyboard")
+        app.textFields.firstMatch.typeText("1260")
         app.navigationBars["Enter gross"].buttons["Save"].tap()
         wait(app.staticTexts["Overtime paid at the regular rate"].firstMatch, "pay reason")
         Thread.sleep(forTimeInterval: 1)

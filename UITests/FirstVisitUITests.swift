@@ -208,9 +208,10 @@ final class ReleaseCheckUITests: JourneyCase {
             if browse.waitForNonExistence(timeout: 12) { print("UINOTE: Files closed after " + name + " in " + place) }
         }
         XCTAssertTrue(browse.waitForNonExistence(timeout: 5), "Files stayed open in " + place)
-        wait(replace, "restore confirmation")
+        wait(replace, "restore confirmation on screen")
+        XCTAssertTrue(replace.isHittable, "The restore button is below the visible page")
         capture("restore")
-        scroll(to: replace, "restore confirmation").tap()
+        replace.tap()
         wait(savedShift, "restored shift")
         capture("restored")
         print("UINOTE: restore worked from " + place)

@@ -59,6 +59,19 @@ struct BackupSection: View {
 
     var body: some View {
         Section {
+            // Confirm in place and on top, where the person just tapped.
+            if let pending {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("Replace the hours on this phone?").font(.headline)
+                    Text(saved.shifts.isEmpty ? "This phone has no saved shifts." :
+                            "This phone has \(count(saved.shifts.count)). Save a backup first if you need them.")
+                        .font(.footnote).foregroundStyle(.secondary)
+                }
+                Button("Replace with \(count(pending.shifts.count))", role: .destructive) {
+                    if !restore(pending) { trouble = "Could not save the backup. Your hours have not changed." }
+                }
+                Button("Keep my hours") { self.pending = nil }
+            }
             ShareLink(item: CardBackup(card: saved), preview: SharePreview("ClockMark-Backup.json")) {
                 Label("Save a backup file", systemImage: "square.and.arrow.up")
             }.disabled(saved.shifts.isEmpty && saved.jobs.isEmpty)
@@ -78,18 +91,6 @@ struct BackupSection: View {
                         trouble = "This file is not a ClockMark backup. Your hours have not changed."
                     }
                 }.ignoresSafeArea()
-            }
-            // Confirm in place, so no dialog has to open while the file picker is closing.
-            if let pending {
-                VStack(alignment: .leading, spacing: 4) {
-                    Text("Replace the hours on this phone?").font(.headline)
-                    Text("This phone has \(count(saved.shifts.count)). Save a backup first if you need them.")
-                        .font(.footnote).foregroundStyle(.secondary)
-                }
-                Button("Replace with \(count(pending.shifts.count))", role: .destructive) {
-                    if !restore(pending) { trouble = "Could not save the backup. Your hours have not changed." }
-                }
-                Button("Keep my hours") { self.pending = nil }
             }
             if let trouble { Text(trouble).font(.callout).foregroundStyle(.red) }
         } header: { Text("Backup") } footer: {

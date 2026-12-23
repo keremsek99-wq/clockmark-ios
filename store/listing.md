@@ -42,5 +42,5 @@ Amounts are estimates of gross pay before taxes and deductions, based on the hou
 ## Screens
 
 `python3 store/render.py <folder>` renders five 1320 x 2868 frames from `frames.html`.
-The drawings follow the app's own sample week. Replace them with crops of real
-screens from the `App Store screens` workflow before uploading.
+Each frame crops a real app screen in `store/screens/`. Run the `App Store screens`
+workflow to capture them again. The names and hours are fictional.

@@ -21,6 +21,33 @@ struct CardBackup: Transferable {
     }
 }
 
+/// The UIKit picker. SwiftUI's fileImporter can ignore a tapped file under On My iPhone.
+private struct BackupPicker: UIViewControllerRepresentable {
+    let finish: (URL?) -> Void
+
+    func makeCoordinator() -> Coordinator { Coordinator(finish) }
+
+    func makeUIViewController(context: Context) -> UIDocumentPickerViewController {
+        // A copy needs no access to the original file.
+        let picker = UIDocumentPickerViewController(forOpeningContentTypes: [.json], asCopy: true)
+        picker.delegate = context.coordinator
+        return picker
+    }
+
+    func updateUIViewController(_ picker: UIDocumentPickerViewController, context: Context) {}
+
+    final class Coordinator: NSObject, UIDocumentPickerDelegate {
+        private let finish: (URL?) -> Void
+        init(_ finish: @escaping (URL?) -> Void) { self.finish = finish }
+
+        func documentPicker(_ controller: UIDocumentPickerViewController, didPickDocumentsAt urls: [URL]) {
+            finish(urls.first)
+        }
+
+        func documentPickerWasCancelled(_ controller: UIDocumentPickerViewController) { finish(nil) }
+    }
+}
+
 struct BackupSection: View {
     let saved: Timecard
     let restore: (Timecard) -> Bool
@@ -32,6 +59,19 @@ struct BackupSection: View {
 
     var body: some View {
         Section {
+            // Confirm in place and on top, where the person just tapped.
+            if let pending {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("Replace the hours on this phone?").font(.headline)
+                    Text(saved.shifts.isEmpty ? "This phone has no saved shifts." :
+                            "This phone has \(count(saved.shifts.count)). Save a backup first if you need them.")
+                        .font(.footnote).foregroundStyle(.secondary)
+                }
+                Button("Replace with \(count(pending.shifts.count))", role: .destructive) {
+                    if !restore(pending) { trouble = "Could not save the backup. Your hours have not changed." }
+                }
+                Button("Keep my hours") { self.pending = nil }
+            }
             ShareLink(item: CardBackup(card: saved), preview: SharePreview("ClockMark-Backup.json")) {
                 Label("Save a backup file", systemImage: "square.and.arrow.up")
             }.disabled(saved.shifts.isEmpty && saved.jobs.isEmpty)
@@ -43,25 +83,14 @@ struct BackupSection: View {
                 Label("Restore from a backup", systemImage: "arrow.counterclockwise")
             }
             .disabled(saved.timer != nil)
-            .fileImporter(isPresented: $choosing, allowedContentTypes: [.json]) { result in
-                do {
-                    let url = try result.get()
-                    let scoped = url.startAccessingSecurityScopedResource()
-                    defer { if scoped { url.stopAccessingSecurityScopedResource() } }
-                    pending = try LocalCard.decode(Data(contentsOf: url))
-                } catch { trouble = "This file is not a ClockMark backup. Your hours have not changed." }
-            }
-            // Confirm in place, so no dialog has to open while the file picker is closing.
-            if let pending {
-                VStack(alignment: .leading, spacing: 4) {
-                    Text("Replace the hours on this phone?").font(.headline)
-                    Text("This phone has \(count(saved.shifts.count)). Save a backup first if you need them.")
-                        .font(.footnote).foregroundStyle(.secondary)
-                }
-                Button("Replace with \(count(pending.shifts.count))", role: .destructive) {
-                    if !restore(pending) { trouble = "Could not save the backup. Your hours have not changed." }
-                }
-                Button("Keep my hours") { self.pending = nil }
+            .sheet(isPresented: $choosing) {
+                BackupPicker { url in
+                    choosing = false
+                    guard let url else { return }
+                    do { pending = try LocalCard.decode(Data(contentsOf: url)) } catch {
+                        trouble = "This file is not a ClockMark backup. Your hours have not changed."
+                    }
+                }.ignoresSafeArea()
             }
             if let trouble { Text(trouble).font(.callout).foregroundStyle(.red) }
         } header: { Text("Backup") } footer: {

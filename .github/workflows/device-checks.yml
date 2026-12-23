@@ -1,0 +1,73 @@
+name: Release checks on simulators
+
+"on":
+  workflow_dispatch:
+  push:
+    branches: [test/device-checks]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-checks-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  checks:
+    name: Reminder, backup and purchase
+    runs-on: macos-15
+    timeout-minutes: 60
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_26.3.app/Contents/Developer
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Build
+        run: |
+          python3 tools/check.py
+          xcodebuild -quiet build-for-testing -project ClockMark.xcodeproj -scheme ClockMarkUI -configuration Debug \
+            -destination "generic/platform=iOS Simulator" -derivedDataPath "$RUNNER_TEMP/build" \
+            CODE_SIGN_IDENTITY=- CODE_SIGNING_REQUIRED=NO DEVELOPMENT_TEAM=
+      - name: Run each check on a clean iPhone
+        run: |
+          set +e; set -uo pipefail
+          app="$RUNNER_TEMP/build/Build/Products/Debug-iphonesimulator/ClockMark.app"
+          pick() {
+            xcrun simctl list devices available --json | python3 -c '
+          import json, sys
+          found = []
+          for runtime, devices in json.load(sys.stdin)["devices"].items():
+              if ".iOS-26" in runtime:
+                  version = tuple(int(n) for n in runtime.split(".iOS-")[-1].split("-"))
+                  found += [(version, d["udid"]) for d in devices if d["name"].startswith(sys.argv[1])]
+          print(max(found)[1] if found else "")' "$1"
+          }
+          failed=0
+          run() { # device, prepared data, test
+            local udid; udid=$(pick "$1")
+            [[ -n "$udid" ]] || { echo "UINOTE: no $1 simulator"; failed=1; return; }
+            local tag="${1// /_}_$3"
+            xcrun simctl shutdown all; xcrun simctl erase "$udid"; xcrun simctl bootstatus "$udid" -b > /dev/null
+            python3 tools/prepare_simulator.py "$udid" "$app" "$2"
+            rm -rf /tmp/clockmark-ui
+            echo "UINOTE: == $1 · $3"
+            xcodebuild test-without-building -project ClockMark.xcodeproj -scheme ClockMarkUI -configuration Debug \
+              -destination "platform=iOS Simulator,id=$udid" -derivedDataPath "$RUNNER_TEMP/build" \
+              -parallel-testing-enabled NO -only-testing:"ClockMarkUITests/ReleaseCheckUITests/$3" \
+              | grep -E "error:|UINOTE|Test Case|TEST EXECUTE"
+            [[ ${PIPESTATUS[0]} == 0 ]] || failed=1
+            [[ -f /tmp/clockmark-ui/failure.txt ]] && { failed=1; head -c 12000 /tmp/clockmark-ui/failure.txt; }
+            [[ "$GITHUB_REPOSITORY_OWNER" == "keremsek99-wq" ]] || return 0
+            for picture in /tmp/clockmark-ui/*.png; do
+              [[ -f "$picture" ]] || continue
+              name=$(basename "$picture" .png)
+              sips --resampleWidth 320 -s format jpeg -s formatOptions 55 "$picture" --out "$RUNNER_TEMP/x.jpg" > /dev/null
+              base64 -i "$RUNNER_TEMP/x.jpg" | tr -d '\n' | fold -w 1600 | awk -v n="${tag}_$name" '{print "UXSHOT|" n "|" NR "|" $0}'
+            done
+          }
+          run "iPhone 17 Pro" shift testBackupRoundTrip
+          run "iPhone SE" shift testBackupRoundTrip
+          run "iPhone 17 Pro" timer testClockOutReminderArrives
+          run "iPhone 17 Pro" empty testPurchaseSurvivesRelaunch
+          exit $failed

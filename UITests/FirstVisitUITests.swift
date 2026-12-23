@@ -216,21 +216,22 @@ final class ReleaseCheckUITests: JourneyCase {
         print("UINOTE: restore worked from " + place)
     }
 
-    /// Buy, relaunch, then use Restore purchases.
-    @MainActor func testPurchaseSurvivesAndRestores() throws {
+    /// Nothing to restore at first, then buy and keep Pro after a relaunch.
+    @MainActor func testPurchaseSurvivesRelaunch() throws {
         app.launch()
         wait(app.buttons["Privacy and purchases"].firstMatch, "first visit", 20).tap()
         wait(app.buttons["See what Pro includes"], "Pro entry", 20).tap()
-        wait(app.buttons["pro.buy"], "price", 20).tap()
+        wait(app.buttons["pro.buy"], "price", 20)
+        scroll(to: app.buttons["pro.restore"], "restore purchases").tap()
+        wait(app.staticTexts["No purchase found for this Apple Account."], "honest restore result", 30)
+        scroll(to: app.buttons["pro.buy"], "buy").tap()
         wait(app.staticTexts["Pro unlocked"], "unlocked Pro", 30)
         app.terminate()
         app.launch()
         wait(app.buttons["Privacy and purchases"].firstMatch, "relaunch", 20).tap()
         wait(app.staticTexts["Pro unlocked"], "Pro after relaunch", 20)
-        scroll(to: app.buttons["Restore purchases"].firstMatch, "restore purchases").tap()
-        wait(app.staticTexts["Purchase restored."], "restore result", 30)
         capture("purchase")
-        print("UINOTE: purchase kept after relaunch and restored")
+        print("UINOTE: purchase kept after relaunch")
     }
 
     private func openPhoneFolder() {

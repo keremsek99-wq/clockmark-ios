@@ -69,5 +69,5 @@ jobs:
           run "iPhone 17 Pro" shift testBackupRoundTrip
           run "iPhone SE" shift testBackupRoundTrip
           run "iPhone 17 Pro" timer testClockOutReminderArrives
-          run "iPhone 17 Pro" empty testPurchaseSurvivesAndRestores
+          run "iPhone 17 Pro" empty testPurchaseSurvivesRelaunch
           exit $failed

@@ -262,6 +262,8 @@ final class StoreShotsUITests: JourneyCase {
 
         wait(app.buttons["Previous week"], "week picker", 20).tap()
         wait(app.staticTexts["45h 00m"].firstMatch, "45-hour week")
+        Thread.sleep(forTimeInterval: 1)
+        capture("panel")
         app.swipeUp()
         Thread.sleep(forTimeInterval: 2)
         capture("week")
@@ -281,11 +283,18 @@ final class StoreShotsUITests: JourneyCase {
         Thread.sleep(forTimeInterval: 1)
         capture("reason")
 
+        // Three strokes. The page must stay still under the finger.
         let pad = scroll(to: app.descendants(matching: .any)["Draw your signature"].firstMatch, "signature")
+        app.swipeUp()
+        Thread.sleep(forTimeInterval: 1)
+        let top = pad.frame.minY
         func point(_ x: Double, _ y: Double) -> XCUICoordinate { pad.coordinate(withNormalizedOffset: CGVector(dx: x, dy: y)) }
-        point(0.15, 0.7).press(forDuration: 0.05, thenDragTo: point(0.3, 0.25))
-        point(0.3, 0.25).press(forDuration: 0.05, thenDragTo: point(0.42, 0.75))
-        point(0.2, 0.55).press(forDuration: 0.05, thenDragTo: point(0.85, 0.45))
+        for (from, to) in [((0.12, 0.75), (0.24, 0.2)), ((0.24, 0.2), (0.36, 0.78)), ((0.16, 0.55), (0.85, 0.42))] {
+            point(from.0, from.1).press(forDuration: 0.1, thenDragTo: point(to.0, to.1), withVelocity: .slow, thenHoldForDuration: 0.1)
+            print("UINOTE: page moved \(pad.frame.minY - top) pt during a stroke")
+        }
+        capture("signature")
+        XCTAssertEqual(pad.frame.minY, top, accuracy: 1, "Signing scrolled the report")
         app.buttons["Preview PDF & CSV"].tap()
         wait(app.buttons["Share PDF"], "unlocked sharing", 20)
         Thread.sleep(forTimeInterval: 3)

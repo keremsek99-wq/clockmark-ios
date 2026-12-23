@@ -1,0 +1,21 @@
+<!doctype html><meta charset=utf-8><style>
+*{box-sizing:border-box;margin:0}body{width:6600px;height:2868px;font-family:"Inter Display",Inter;color:#102b36}
+.f{position:absolute;top:0;width:1320px;height:2868px;overflow:hidden}
+h1{position:absolute;left:96px;right:70px;top:190px;font-size:186px;line-height:.98;letter-spacing:-6px;font-weight:800}
+.s{position:absolute;left:100px;right:80px;top:600px;font-size:60px;line-height:1.28;font-weight:500}
+.d{background:#102b36}.g{background:#c9fa70}.m{background:#dfe8e3}
+.c{position:absolute;overflow:hidden;background:#fff}.c img{position:absolute}
+svg{position:absolute;left:0;top:0}
+</style>
+<div class="f d" style="left:0;width:3960px"><svg width=3960 height=2868><g fill=none stroke-linecap=round><circle cx=1980 cy=2700 r=1440 stroke="#1c3f4c" stroke-width=230 /><circle cx=1980 cy=2700 r=1440 stroke="#c9fa70" stroke-width=230 stroke-dasharray="3950 9048" transform="rotate(160 1980 2700)"/><path d="M1980 2700V2230M1980 2700L2420 2520" stroke="#c9fa70" stroke-width=150 /></g><circle cx=1980 cy=2700 r=120 fill="#c9fa70"/></svg></div>
+<div class=f style="left:0;color:#fff"><h1>Paycheck<br>look short?</h1><div class=s>Compare it with your own hours.</div><i data-crop="reason 60 1230 1200 468 1240 1010 84"></i><div style="position:absolute;left:150px;top:1640px;padding:36px 80px 44px;border-radius:84px;background:#fff;color:#e8342b;font-size:236px;line-height:1;font-weight:700;letter-spacing:-8px;transform:rotate(-4deg);box-shadow:0 40px 120px #0008">−$70.00</div></div>
+<div class=f style="left:1320px;color:#fff"><h1>See the<br>likely reason</h1><div class=s>Missing overtime, shifts or breaks. <b style="color:#c9fa70">Pro</b></div><i data-crop="reason 60 1543 1200 600 1240 1010 84"></i></div>
+<div class=f style="left:2640px;color:#fff"><h1>Clock in<br>with a tap</h1><div class=s>Breaks, night shifts, several jobs.</div><i data-crop="timer 56 368 1208 976 1240 1010 80 ring"></i></div>
+<div class="f g" style="left:3960px"><h1>Overtime,<br>counted</h1><div class=s>Weekly, daily or California rules.</div><i data-crop="panel 56 1569 1208 842 1240 960 80"></i><i data-crop="week 56 1606 1208 458 1240 2060 72"></i></div>
+<div class="f m" style="left:5280px"><h1>Sign it.<br>Send it.</h1><div class=s>Weekly PDF and CSV timesheets. <b style="color:#14664d">Pro</b></div><i data-crop="pdf 10 732 1300 1680 1240 960 20"></i></div>
+<script>
+// Crops of real app screens: file, x, y, width, height, drawn width, top, corner radius.
+for(const e of document.querySelectorAll('[data-crop]')){const [n,x,y,w,h,W,t,r,ring]=e.dataset.crop.split(' ').map((v,i)=>i&&i<8?+v:v),k=W/w,d=document.createElement('div');
+d.className='c';d.style.cssText=`left:${(1320-W)/2}px;top:${t}px;width:${W}px;height:${h*k}px;border-radius:${r}px;box-shadow:0 40px 120px #0006${ring?',0 0 0 4px #ffffff30':''}`;
+d.innerHTML=`<img src="screens/${n}.jpg" style="width:${1320*k}px;left:${-x*k}px;top:${-y*k}px">`;e.replaceWith(d)}
+</script>

@@ -780,6 +780,7 @@ private struct ShiftLine: View {
             }.frame(width: 42, height: 48).background(Color.mist, in: RoundedRectangle(cornerRadius: 11))
             VStack(alignment: .leading, spacing: 4) {
                 Text(row.shift.timeLabel).font(.subheadline.monospacedDigit().bold())
+                    .lineLimit(1).minimumScaleFactor(0.7)
                 Text(row.shift.job.isEmpty ? "\(row.shift.pause)m break" : row.shift.job)
                     .lineLimit(1).font(.caption).foregroundStyle(.secondary)
                 if row.overtime > 0 {

@@ -242,3 +242,63 @@ final class ReleaseCheckUITests: JourneyCase {
         if folder.waitForExistence(timeout: 4) { folder.tap() }
     }
 }
+
+/// Real screens for the App Store page. The store-shots workflow prepares a
+/// 45-hour week with fictional names and a running timer.
+final class StoreShotsUITests: JourneyCase {
+    @MainActor func testStoreScreens() throws {
+        app.launch()
+        wait(app.buttons["Stop & review"], "running timer", 20)
+        Thread.sleep(forTimeInterval: 2)
+        capture("timer")
+
+        // Pro through the local StoreKit catalog, so no lock covers the report.
+        app.buttons["Privacy and purchases"].firstMatch.tap()
+        wait(app.buttons["See what Pro includes"], "Pro entry", 20).tap()
+        wait(app.buttons["pro.buy"], "price", 20).tap()
+        wait(app.staticTexts["Pro unlocked"], "unlocked Pro", 30)
+        app.terminate()
+        app.launch()
+
+        wait(app.buttons["Previous week"], "week picker", 20).tap()
+        wait(app.staticTexts["45h 00m"].firstMatch, "45-hour week")
+        Thread.sleep(forTimeInterval: 1)
+        capture("panel")
+        app.swipeUp()
+        Thread.sleep(forTimeInterval: 2)
+        capture("week")
+
+        let compare = app.buttons.matching(NSPredicate(format: "label CONTAINS 'Compare your payslip'")).firstMatch
+        if !compare.isHittable { app.swipeDown() }
+        wait(compare, "payslip line").tap()
+        let enter = scroll(to: app.buttons["Enter gross"].firstMatch, "enter gross")
+        // Keep clear of the bar at the bottom of the report.
+        if enter.frame.maxY > app.frame.height * 0.8 { app.swipeUp() }
+        enter.tap()
+        wait(app.navigationBars["Enter gross"], "gross sheet")
+        wait(app.keyboards.firstMatch, "gross keyboard")
+        app.textFields.firstMatch.typeText("1260")
+        app.navigationBars["Enter gross"].buttons["Save"].tap()
+        wait(app.staticTexts["Overtime paid at the regular rate"].firstMatch, "pay reason")
+        Thread.sleep(forTimeInterval: 1)
+        capture("reason")
+
+        // Three strokes. The page must stay still under the finger.
+        let pad = scroll(to: app.descendants(matching: .any)["Draw your signature"].firstMatch, "signature")
+        app.swipeUp()
+        Thread.sleep(forTimeInterval: 1)
+        let top = pad.frame.minY
+        func point(_ x: Double, _ y: Double) -> XCUICoordinate { pad.coordinate(withNormalizedOffset: CGVector(dx: x, dy: y)) }
+        for (from, to) in [((0.12, 0.75), (0.24, 0.2)), ((0.24, 0.2), (0.36, 0.78)), ((0.16, 0.55), (0.85, 0.42))] {
+            point(from.0, from.1).press(forDuration: 0.1, thenDragTo: point(to.0, to.1), withVelocity: .slow, thenHoldForDuration: 0.1)
+            print("UINOTE: page moved \(pad.frame.minY - top) pt during a stroke")
+        }
+        capture("signature")
+        XCTAssertEqual(pad.frame.minY, top, accuracy: 1, "Signing scrolled the report")
+        app.buttons["Preview PDF & CSV"].tap()
+        wait(app.buttons["Share PDF"], "unlocked sharing", 20)
+        Thread.sleep(forTimeInterval: 3)
+        capture("pdf")
+        print("UINOTE: store screens saved")
+    }
+}

@@ -253,76 +253,33 @@ private struct ReportSignature: View {
     @State private var drawing: [CGPoint] = []
 
     var body: some View {
-        Canvas { c, size in
-            for line in strokes + [drawing] {
-                var path = Path()
-                for (i, p) in line.enumerated() {
-                    let v = CGPoint(x: p.x * size.width, y: p.y * size.height)
-                    if i == 0 { path.move(to: v) } else { path.addLine(to: v) }
+        GeometryReader { geo in
+            Canvas { c, size in
+                for line in strokes + [drawing] {
+                    var path = Path()
+                    for (i, p) in line.enumerated() {
+                        let v = CGPoint(x: p.x * size.width, y: p.y * size.height)
+                        if i == 0 { path.move(to: v) } else { path.addLine(to: v) }
+                    }
+                    c.stroke(path, with: .color(.primary), lineWidth: 2)
                 }
-                c.stroke(path, with: .color(.primary), lineWidth: 2)
             }
-        }
-        .accessibilityHidden(true)
-        .overlay {
-            SignatureTouch(add: { drawing.append($0) }, finish: {
-                if drawing.count > 1 { strokes.append(drawing) }
-                drawing.removeAll()
-            })
+            .contentShape(Rectangle())
+            .highPriorityGesture(DragGesture(minimumDistance: 0)
+                .onChanged { value in
+                    let x = value.location.x / max(1, geo.size.width)
+                    let y = value.location.y / max(1, geo.size.height)
+                    drawing.append(CGPoint(x: min(1, max(0, x)), y: min(1, max(0, y))))
+                }
+                .onEnded { _ in
+                    if drawing.count > 1 { strokes.append(drawing) }
+                    drawing.removeAll()
+                })
         }
         .aspectRatio(218.0 / 69.0, contentMode: .fit)
+        .accessibilityLabel("Draw your signature")
         Button("Clear signature") { strokes.removeAll(); drawing.removeAll() }
             .disabled(strokes.isEmpty && drawing.isEmpty)
-    }
-}
-
-/// Takes the finger at touch-down, so the form behind it cannot scroll and
-/// swallow part of a signature.
-private struct SignatureTouch: UIViewRepresentable {
-    let add: (CGPoint) -> Void
-    let finish: () -> Void
-
-    func makeCoordinator() -> Coordinator { Coordinator(add: add, finish: finish) }
-
-    func makeUIView(context: Context) -> UIView {
-        let view = UIView()
-        view.backgroundColor = .clear
-        view.isAccessibilityElement = true
-        view.accessibilityLabel = "Draw your signature"
-        view.accessibilityTraits = .allowsDirectInteraction
-        let touch = UILongPressGestureRecognizer(target: context.coordinator, action: #selector(Coordinator.draw(_:)))
-        touch.minimumPressDuration = 0
-        touch.allowableMovement = .greatestFiniteMagnitude
-        view.addGestureRecognizer(touch)
-        return view
-    }
-
-    func updateUIView(_ view: UIView, context: Context) {
-        context.coordinator.add = add
-        context.coordinator.finish = finish
-    }
-
-    @MainActor final class Coordinator: NSObject {
-        var add: (CGPoint) -> Void
-        var finish: () -> Void
-        init(add: @escaping (CGPoint) -> Void, finish: @escaping () -> Void) {
-            self.add = add
-            self.finish = finish
-        }
-
-        @objc func draw(_ touch: UILongPressGestureRecognizer) {
-            guard let view = touch.view else { return }
-            switch touch.state {
-            case .began, .changed:
-                let point = touch.location(in: view)
-                add(CGPoint(x: min(1, max(0, point.x / max(1, view.bounds.width))),
-                            y: min(1, max(0, point.y / max(1, view.bounds.height)))))
-            case .ended, .cancelled, .failed:
-                finish()
-            default:
-                break
-            }
-        }
     }
 }
 

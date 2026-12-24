@@ -255,7 +255,10 @@ final class StoreShotsUITests: JourneyCase {
         // Pro through the local StoreKit catalog, so no lock covers the report.
         app.buttons["Privacy and purchases"].firstMatch.tap()
         wait(app.buttons["See what Pro includes"], "Pro entry", 20).tap()
-        wait(app.buttons["pro.buy"], "price", 20).tap()
+        let buy = wait(app.buttons["pro.buy"], "price", 20)
+        Thread.sleep(forTimeInterval: 2)
+        capture("paywall")
+        buy.tap()
         wait(app.staticTexts["Pro unlocked"], "unlocked Pro", 30)
         app.terminate()
         app.launch()

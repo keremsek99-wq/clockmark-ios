@@ -2,11 +2,12 @@
 
 | Field | Text | Length |
 |---|---|---|
-| Name | ClockMark: Work Hours Tracker | 29/30 |
+| Name | ClockMark: Hours Tracker & Pay | 30/30 |
 | Subtitle | Time clock & payslip check | 26/30 |
-| Keywords | overtime,timesheet,paycheck,stub,pay,shift,punch,card,wage,calculator,job,hourly,log,timecard,break | 99/100 |
+| Keywords | overtime,timesheet,paycheck,stub,work,shift,punch,card,wage,calculator,job,hourly,log,timecard,break | 100/100 |
 | Promotional text | Paycheck look short? Enter the gross amount from your payslip and compare it with the hours you logged. Overtime and breaks included. | 133/170 |
 | Category | Productivity, then Finance | |
+| Copyright | 2026 Kerem Şekerci | |
 | Privacy | Data Not Collected | |
 | Privacy policy | https://keremsek99-wq.github.io/privacy/clockmark.html | |
 
@@ -42,5 +43,6 @@ Amounts are estimates of gross pay before taxes and deductions, based on the hou
 ## Screens
 
 `python3 store/render.py <folder>` renders five 1320 x 2868 frames from `frames.html`.
+App Store Connect asks for the medium size: resize them to 1206 x 2622 before uploading.
 Each frame crops a real app screen in `store/screens/`. Run the `App Store screens`
 workflow to capture them again. The names and hours are fictional.
